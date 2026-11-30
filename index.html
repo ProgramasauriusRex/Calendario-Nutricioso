@@ -153,6 +153,7 @@
     .btn-primary { background: var(--primary); color: white; }
     .btn-outline { background: white; border: 1px solid var(--border); color: var(--text); }
     .btn-danger { background: #fee2e2; color: #991b1b; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .input-field {
       width: 100%;
       padding: 9px 12px;
@@ -242,13 +243,98 @@
   </div>
 
   <script>
-    var KEY_PLAN = "NUTRIFAMI_PLAN_V7_HARMONIZED";
+    var KEY_PLAN = "NUTRIFAMI_PLAN_V8_MULTIMONTH";
     var KEY_RECIPES = "NUTRIFAMI_RECETAS_CACHE_V2_DETAILED";
     var DB = null;
     var ALL_RECIPES = [];
     var currentTab = "mes";
-    var selectedDate = "2026-11-04";
     var filterState = { q: "", tipo: "todos", grupo: "todos" };
+
+    var MESES_ES = [
+      "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+      "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ];
+    var MESES_CORTO = [
+      "ene", "feb", "mar", "abr", "may", "jun",
+      "jul", "ago", "sep", "oct", "nov", "dic"
+    ];
+    var DIAS_SEMANA_ES = [
+      "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"
+    ];
+
+    function pad2(n) {
+      return n < 10 ? "0" + n : "" + n;
+    }
+
+    function formatDateStr(y, m, d) {
+      return y + "-" + pad2(m + 1) + "-" + pad2(d);
+    }
+
+    function getMonthKey(y, m) {
+      return y + "-" + pad2(m + 1);
+    }
+
+    function daysInMonth(y, m) {
+      return new Date(y, m + 1, 0).getDate();
+    }
+
+    function getNextMonth(y, m) {
+      return m === 11 ? { y: y + 1, m: 0 } : { y: y, m: m + 1 };
+    }
+
+    function getPrevMonth(y, m) {
+      return m === 0 ? { y: y - 1, m: 11 } : { y: y, m: m - 1 };
+    }
+
+    function parseDateStr(str) {
+      var parts = str.split("-");
+      var y = parseInt(parts[0], 10);
+      var m = parseInt(parts[1], 10) - 1;
+      var d = parseInt(parts[2], 10);
+      var dt = new Date(y, m, d);
+      return { y: y, m: m, d: d, dow: dt.getDay(), dt: dt };
+    }
+
+    function formatReadableDate(str) {
+      var p = parseDateStr(str);
+      return DIAS_SEMANA_ES[p.dow] + ", " + p.d + " " + MESES_CORTO[p.m] + " " + p.y;
+    }
+
+    function getRealToday() {
+      var now = new Date();
+      return {
+        y: now.getFullYear(),
+        m: now.getMonth(),
+        d: now.getDate(),
+        str: formatDateStr(now.getFullYear(), now.getMonth(), now.getDate())
+      };
+    }
+
+    var REAL_TODAY = getRealToday();
+    var REAL_YEAR = REAL_TODAY.y;
+    var REAL_MONTH = REAL_TODAY.m;
+    var REAL_TODAY_STR = REAL_TODAY.str;
+    var NEXT_MONTH_INFO = getNextMonth(REAL_YEAR, REAL_MONTH);
+
+    // Mes actualmente visible en la interfaz (siempre arranca en el mes en curso)
+    var viewYear = REAL_YEAR;
+    var viewMonth = REAL_MONTH;
+    var selectedDate = REAL_TODAY_STR;
+
+    function isViewingCurrentMonth() {
+      return viewYear === REAL_YEAR && viewMonth === REAL_MONTH;
+    }
+
+    function isViewingNextMonth() {
+      return viewYear === NEXT_MONTH_INFO.y && viewMonth === NEXT_MONTH_INFO.m;
+    }
+
+    function esRecetaDePescado(rec) {
+      if (!rec) return false;
+      if (rec.grupo === "pescado_blanco" || rec.grupo === "pescado_azul") return true;
+      var txt = ((rec.nombre || "") + " " + (rec.ing || "")).toLowerCase();
+      return /(merluza|corvina|bacalao|salm[oó]n|sardina|caballa|xarda|xurel|xouba|bonito|lubina|dorada|abadejo|rape|gallo|faneca|lirio|pescado|boquer)/.test(txt);
+    }
 
     var GROUP_ICONS = {
       legumbre: "🫘",
@@ -298,15 +384,6 @@
       { fecha: "2026-11-30", primero: "Brócoli con zanahoria", segundo: "Garbanzos con espinacas", postre: "Mandarina", grupo: "legumbre", ing: "garbanzo", hidrato: "legumbre", nitratos: true, ok: true }
     ];
 
-    var PLAN_NOV_30_IDS = [
-      ["LEG-09","MER-01"], ["PBL-01","MER-19"], ["LEG-01","MER-02"], ["AVE-03","MER-31"], ["PAZ-01","MER-03"],
-      ["HUE-03","MER-20"], ["MAR-02","MER-04"], ["CRO-01","MER-05"], ["PBL-07","MER-32"], ["LEG-18","MER-41"],
-      ["PAZ-04","MER-06"], ["HUE-02","MER-21"], ["AVE-04","MER-07"], ["PBL-09","MER-33"], ["LEG-05","MER-16"],
-      ["PAZ-03","MER-08"], ["VEG-02","MER-22"], ["LEG-11","MER-42"], ["AVE-02","MER-09"], ["PBL-03","MER-34"],
-      ["HUE-05","MER-23"], ["CRO-02","MER-10"], ["PBL-06","MER-43"], ["LEG-19","MER-11"], ["PAZ-06","MER-35"],
-      ["HUE-07","MER-24"], ["AVE-12","MER-17"], ["MAR-01","MER-36"], ["LEG-06","MER-45"], ["PBL-02","MER-25"]
-    ];
-
     function enriquecerReceta(r) {
       r.icon = GROUP_ICONS[r.grupo] || "🍲";
       r.ninoText = EMPLATADO_NINO[r.grupo] || "Servir tibio sin sal añadida y textura adaptada.";
@@ -314,7 +391,6 @@
     }
 
     async function cargarRecetas() {
-      // 1. Intentar cargar desde recetas.json (GitHub Pages o local)
       try {
         var resp = await fetch("recetas.json?cache_bust=" + Date.now());
         if (resp.ok) {
@@ -329,7 +405,6 @@
         console.warn("fetch recetas.json falló, intentando recuperar de caché local:", err);
       }
 
-      // 2. Fallback a caché previa de localStorage si no hay conexión
       try {
         var localData = localStorage.getItem(KEY_RECIPES);
         if (localData) {
@@ -348,9 +423,19 @@
       return ALL_RECIPES[0] || { id: id, nombre: "Plato en preparación", icon: "🍲", p80:35, p60:27, pNino:8.5, ing:"vegetal", hidrato:"patata", grupo:"legumbre", tiempo:30, ninoText:"" };
     }
 
-    
-    // --- MOTOR DE PLANIFICACIÓN NUTRIFAMI RÍAS BAIXAS (REGLAS AESAN / EFSA / PEDIATRÍA) ---
-    function generarPlanInteligente() {
+    function getGuarderiaForMonth(y, m) {
+      var key = getMonthKey(y, m);
+      if (DB && DB.guarderia && Array.isArray(DB.guarderia[key])) {
+        return DB.guarderia[key];
+      }
+      if (key === "2026-11") {
+        return JSON.parse(JSON.stringify(GUARDERIA_NOV));
+      }
+      return [];
+    }
+
+    // --- MOTOR DE PLANIFICACIÓN NUTRIFAMI RÍAS BAIXAS (MULTIMES + LUNES SIN PESCADO) ---
+    function generarPlanMes(y, m, prevMonthDays) {
       var comidas = [];
       var meriendas = [];
       for (var i = 0; i < ALL_RECIPES.length; i++) {
@@ -366,52 +451,69 @@
         byGroup[grp].push(comidas[c]);
       }
 
+      var guarderiaList = getGuarderiaForMonth(y, m);
       var gMap = {};
-      for (var g = 0; g < GUARDERIA_NOV.length; g++) {
-        gMap[GUARDERIA_NOV[g].fecha] = GUARDERIA_NOV[g];
+      for (var g = 0; g < guarderiaList.length; g++) {
+        gMap[guarderiaList[g].fecha] = guarderiaList[g];
       }
 
-      var plan = [];
+      // Continuidad entre meses (últimos 14 días del mes anterior para semanas con cambio de mes)
+      var historialPlan = Array.isArray(prevMonthDays) ? prevMonthDays.slice(Math.max(0, prevMonthDays.length - 14)) : [];
       var recetasUsadas = [];
       var ultimoGrupo = null;
+      for (var h = 0; h < historialPlan.length; h++) {
+        recetasUsadas.push(historialPlan[h].comidaId);
+        var rHist = getRecipeById(historialPlan[h].comidaId);
+        if (rHist) ultimoGrupo = rHist.grupo;
+      }
+
+      var totalDias = daysInMonth(y, m);
+      var plan = [];
       var gruposBase = ["pescado_blanco", "legumbre", "pescado_azul", "huevo", "ave_conejo", "marisco_molusco", "vegetal_cereal", "carne_roja"];
 
-      for (var d = 1; d <= 30; d++) {
-        var dateStr = "2026-11-" + (d < 10 ? "0" + d : d);
+      for (var d = 1; d <= totalDias; d++) {
+        var dateStr = formatDateStr(y, m, d);
+        var dow = new Date(y, m, d).getDay(); // 0=Dom, 1=Lun, ..., 6=Sab
+        var isLunes = (dow === 1);
         var gDay = gMap[dateStr] || null;
 
-        // Contar grupos de los últimos 6 días para balance semanal
-        var ultimos7Dias = plan.slice(Math.max(0, plan.length - 6));
+        // Contar grupos de los últimos 6 días (incluyendo final del mes anterior) para balance semanal
+        var combinado = historialPlan.concat(plan);
+        var ultimos6Dias = combinado.slice(Math.max(0, combinado.length - 6));
         var gruposSemana = [];
-        for (var u = 0; u < ultimos7Dias.length; u++) {
-          var rU = getRecipeById(ultimos7Dias[u].comidaId);
+        for (var u = 0; u < ultimos6Dias.length; u++) {
+          var rU = getRecipeById(ultimos6Dias[u].comidaId);
           if (rU) gruposSemana.push(rU.grupo);
         }
 
         // 1. Filtrar grupos candidatos válidos
         var candidatos = [];
         for (var gb = 0; gb < gruposBase.length; gb++) {
-          var grp = gruposBase[gb];
+          var cand = gruposBase[gb];
+          // REGLA LUNES: Evitar sugerir pescado como comida principal en casa los lunes
+          if (isLunes && (cand === "pescado_blanco" || cand === "pescado_azul")) continue;
           // REGLA R10/R11: No repetir el grupo de la guardería
-          if (gDay && gDay.grupo && grp === gDay.grupo) continue;
-          // No repetir el mismo grupo dos noches seguidas
-          if (grp === ultimoGrupo) continue;
+          if (gDay && gDay.grupo && cand === gDay.grupo) continue;
+          // No repetir el mismo grupo dos días seguidos
+          if (cand === ultimoGrupo) continue;
           // Carne roja máximo 1 vez a la semana en casa
-          if (grp === "carne_roja") {
+          if (cand === "carne_roja") {
             var countCarne = 0;
             for (var cs = 0; cs < gruposSemana.length; cs++) {
               if (gruposSemana[cs] === "carne_roja") countCarne++;
             }
             if (countCarne >= 1) continue;
           }
-          candidatos.push(grp);
+          candidatos.push(cand);
         }
 
         if (candidatos.length === 0) {
-          candidatos = ["pescado_blanco", "huevo", "legumbre", "pescado_azul"];
+          candidatos = isLunes
+            ? ["legumbre", "huevo", "ave_conejo", "vegetal_cereal"]
+            : ["pescado_blanco", "huevo", "legumbre", "pescado_azul"];
         }
 
-        // 2. Ordenar candidatos según prioridad nutricional atlántica (favorecer pescado y rotación)
+        // 2. Ordenar candidatos según prioridad nutricional atlántica
         candidatos.sort(function(a, b) {
           var countA = 0, countB = 0;
           for (var k = 0; k < gruposSemana.length; k++) {
@@ -424,7 +526,7 @@
           return scoreB - scoreA;
         });
 
-        // 3. Seleccionar receta con ventana de 14 días (Regla R01) y sin nitratos si guardería los tuvo (Regla R21)
+        // 3. Seleccionar receta con ventana de 14 días (R01), sin nitratos (R21) y sin pescado en lunes
         var comidaElegida = null;
         for (var cIdx = 0; cIdx < candidatos.length; cIdx++) {
           var candGrp = candidatos[cIdx];
@@ -432,7 +534,8 @@
           var validas = [];
           for (var pIdx = 0; pIdx < pool.length; pIdx++) {
             var rec = pool[pIdx];
-            // Ventana de 14 días
+            if (isLunes && esRecetaDePescado(rec)) continue;
+
             var usadaReciente = false;
             var inicioVentana = Math.max(0, recetasUsadas.length - 14);
             for (var v = inicioVentana; v < recetasUsadas.length; v++) {
@@ -440,7 +543,6 @@
             }
             if (usadaReciente) continue;
 
-            // Regla R21: Si en guardería comió espinacas/acelgas, vetadas en la cena
             if (gDay && gDay.nitratos && (rec.hortaliza === "espinaca" || rec.hortaliza === "acelga")) {
               continue;
             }
@@ -449,7 +551,6 @@
           }
 
           if (validas.length > 0) {
-            // Escoger aleatoriamente entre las 4 primeras para dar variedad mensual al reordenar
             var rndIndex = Math.floor(Math.random() * Math.min(4, validas.length));
             comidaElegida = validas[rndIndex];
             break;
@@ -457,10 +558,20 @@
         }
 
         if (!comidaElegida) {
-          // Fallback seguro evitando colisión directa
           for (var fb = 0; fb < comidas.length; fb++) {
-            if (!gDay || comidas[fb].grupo !== gDay.grupo) {
-              comidaElegida = comidas[fb];
+            var recFb = comidas[fb];
+            if (isLunes && esRecetaDePescado(recFb)) continue;
+            if (gDay && gDay.grupo && recFb.grupo === gDay.grupo) continue;
+            if (gDay && gDay.nitratos && (recFb.hortaliza === "espinaca" || recFb.hortaliza === "acelga")) continue;
+            comidaElegida = recFb;
+            break;
+          }
+        }
+
+        if (!comidaElegida) {
+          for (var fb2 = 0; fb2 < comidas.length; fb2++) {
+            if (!isLunes || !esRecetaDePescado(comidas[fb2])) {
+              comidaElegida = comidas[fb2];
               break;
             }
           }
@@ -469,13 +580,13 @@
         recetasUsadas.push(comidaElegida.id);
         ultimoGrupo = comidaElegida.grupo;
 
-        // 4. Seleccionar merienda sin repetir en 7 días
+        // 4. Seleccionar merienda sin repetir en 7 días (continuidad inter-mes)
         var meriendaElegida = meriendas[0];
         if (meriendas.length > 0) {
           var ultimasMeriendas = [];
-          var mInicio = Math.max(0, plan.length - 7);
-          for (var mi = mInicio; mi < plan.length; mi++) {
-            ultimasMeriendas.push(plan[mi].meriendaId);
+          var mInicio = Math.max(0, combinado.length - 7);
+          for (var mi = mInicio; mi < combinado.length; mi++) {
+            ultimasMeriendas.push(combinado[mi].meriendaId);
           }
           var meriendasValidas = [];
           for (var mv = 0; mv < meriendas.length; mv++) {
@@ -503,36 +614,106 @@
       return plan;
     }
 
+    function ensureMonthPlan(y, m, forceRegen) {
+      if (!DB) DB = { months: {}, guarderia: {} };
+      if (!DB.months) DB.months = {};
+      if (!DB.guarderia) DB.guarderia = {};
+
+      var key = getMonthKey(y, m);
+      var expectedDays = daysInMonth(y, m);
+      var existing = DB.months[key];
+
+      if (!forceRegen && Array.isArray(existing) && existing.length === expectedDays) {
+        return existing;
+      }
+
+      var prevInfo = getPrevMonth(y, m);
+      var prevKey = getMonthKey(prevInfo.y, prevInfo.m);
+      var prevDays = DB.months[prevKey] || [];
+
+      DB.months[key] = generarPlanMes(y, m, prevDays);
+      save();
+      return DB.months[key];
+    }
+
+    function getCurrentViewPlan() {
+      return ensureMonthPlan(viewYear, viewMonth, false);
+    }
+
+    function getDayEntryByDate(dateStr) {
+      var p = parseDateStr(dateStr);
+      var plan = ensureMonthPlan(p.y, p.m, false);
+      for (var i = 0; i < plan.length; i++) {
+        if (plan[i].fecha === dateStr) return { day: plan[i], idx: i, plan: plan };
+      }
+      return { day: plan[0], idx: 0, plan: plan };
+    }
+
     async function init() {
-      var ok = await cargarRecetas();
+      await cargarRecetas();
       var descEl = document.getElementById("header-desc");
       if (descEl) {
-        // Subtítulo fijo
         descEl.textContent = "Familia con 2 adultos y 1 bebé";
       }
+
+      // Actualizar referencia al mes en curso real al abrir la app
+      REAL_TODAY = getRealToday();
+      REAL_YEAR = REAL_TODAY.y;
+      REAL_MONTH = REAL_TODAY.m;
+      REAL_TODAY_STR = REAL_TODAY.str;
+      NEXT_MONTH_INFO = getNextMonth(REAL_YEAR, REAL_MONTH);
+      viewYear = REAL_YEAR;
+      viewMonth = REAL_MONTH;
+      selectedDate = REAL_TODAY_STR;
 
       try {
         var stored = localStorage.getItem(KEY_PLAN);
         if (stored) DB = JSON.parse(stored);
       } catch(e) {}
 
-      if (!DB || !DB.plan || DB.plan.length < 30) {
-        DB = { plan: generarPlanInteligente() };
-        save();
+      if (!DB || !DB.months) {
+        DB = { months: {}, guarderia: {} };
       }
+      if (!DB.guarderia) DB.guarderia = {};
+      if (!DB.guarderia["2026-11"]) {
+        DB.guarderia["2026-11"] = JSON.parse(JSON.stringify(GUARDERIA_NOV));
+      }
+
+      // Asegurar que el mes en curso y el mes siguiente estén generados con continuidad
+      ensureMonthPlan(REAL_YEAR, REAL_MONTH, false);
+      ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, false);
+
       render();
     }
 
     function save() {
       try { localStorage.setItem(KEY_PLAN, JSON.stringify(DB)); } catch(e){}
-      var pendingR15 = false;
-      for (var i = 0; i < DB.plan.length; i++) {
-        if (DB.plan[i].gDay && !DB.plan[i].confirmado) {
-          pendingR15 = true;
-          break;
-        }
+    }
+
+    function switchMonth(delta) {
+      if (delta > 0 && isViewingCurrentMonth()) {
+        viewYear = NEXT_MONTH_INFO.y;
+        viewMonth = NEXT_MONTH_INFO.m;
+        ensureMonthPlan(viewYear, viewMonth, false);
+        render();
+      } else if (delta < 0 && isViewingNextMonth()) {
+        viewYear = REAL_YEAR;
+        viewMonth = REAL_MONTH;
+        ensureMonthPlan(viewYear, viewMonth, false);
+        render();
       }
-// Alerta mostrada únicamente dentro del día
+    }
+
+    function goToMonth(target) {
+      if (target === "next") {
+        viewYear = NEXT_MONTH_INFO.y;
+        viewMonth = NEXT_MONTH_INFO.m;
+      } else {
+        viewYear = REAL_YEAR;
+        viewMonth = REAL_MONTH;
+      }
+      ensureMonthPlan(viewYear, viewMonth, false);
+      render();
     }
 
     function navTo(tab) {
@@ -560,23 +741,35 @@
     }
 
     function renderMes(el) {
+      var plan = getCurrentViewPlan();
+      var firstDow = new Date(viewYear, viewMonth, 1).getDay(); // 0=Dom, 1=Lun...
+      var blanksCount = (firstDow + 6) % 7; // L=0, M=1, X=2, J=3, V=4, S=5, D=6
+
       var blanks = "";
-      for (var b = 0; b < 6; b++) {
+      for (var b = 0; b < blanksCount; b++) {
         blanks += '<div style="height:68px; opacity:0.2;"></div>';
       }
 
-      var now = new Date();
-      var yH = now.getFullYear();
-      var mH = (now.getMonth() + 1 < 10 ? "0" : "") + (now.getMonth() + 1);
-      var dH = (now.getDate() < 10 ? "0" : "") + now.getDate();
-      var hoyStr = yH + "-" + mH + "-" + dH;
+      var onCurrent = isViewingCurrentMonth();
+      var onNext = isViewingNextMonth();
+      var monthLabel = MESES_ES[viewMonth] + " " + viewYear;
+      var badgeHtml = onCurrent
+        ? '<span class="badge" style="background:#dbeafe; color:#1d4ed8;">Mes en curso</span>'
+        : '<span class="badge" style="background:#d1fae5; color:#065f46;">Mes siguiente</span>';
 
-      var html = '<div class="card" style="display:flex; justify-content:space-between; align-items:center;">' +
-        '<div>' +
-          '<div style="font-weight:800; font-size:14px;">Noviembre 2026</div>' +
-          '<div style="font-size:11px; color:var(--text-muted);">' + ALL_RECIPES.length + ' recetas en catálogo · Ventana 14d OK</div>' +
+      var html = '<div class="card">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px;">' +
+          '<button onclick="switchMonth(-1)" class="btn btn-outline" style="padding:6px 10px; font-size:11px;"' + (onCurrent ? ' disabled' : '') + '>◀ Actual</button>' +
+          '<div style="text-align:center;">' +
+            '<div style="font-weight:800; font-size:15px;">' + monthLabel + '</div>' +
+            '<div style="margin-top:2px;">' + badgeHtml + '</div>' +
+          '</div>' +
+          '<button onclick="switchMonth(1)" class="btn btn-outline" style="padding:6px 10px; font-size:11px;"' + (onNext ? ' disabled' : '') + '>Siguiente ▶</button>' +
         '</div>' +
-        '<button onclick="regenerarMes()" class="btn btn-outline" style="padding:6px 12px; font-size:11px;">↻ Reordenar</button>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid var(--border);">' +
+          '<div style="font-size:11px; color:var(--text-muted);">' + ALL_RECIPES.length + ' recetas · Lunes sin pescado</div>' +
+          '<button onclick="regenerarMes()" class="btn btn-outline" style="padding:5px 10px; font-size:11px;">↻ Reordenar</button>' +
+        '</div>' +
       '</div>' +
       '<div class="card">' +
         '<div class="grid-7 day-header">' +
@@ -584,12 +777,12 @@
         '</div>' +
         '<div class="grid-7">' + blanks;
 
-      for (var i = 0; i < DB.plan.length; i++) {
-        var d = DB.plan[i];
+      for (var i = 0; i < plan.length; i++) {
+        var d = plan[i];
         var rec = getRecipeById(d.comidaId);
         var dNum = parseInt(d.fecha.split("-")[2], 10);
         var isSel = (d.fecha === selectedDate);
-        var isToday = (d.fecha === hoyStr);
+        var isToday = (d.fecha === REAL_TODAY_STR);
         var isWarn = (d.gDay && !d.confirmado);
 
         var cellClass = "day-cell";
@@ -612,32 +805,45 @@
 
     function selectDateFromEl(el) {
       selectedDate = el.getAttribute("data-fecha");
+      var p = parseDateStr(selectedDate);
+      viewYear = p.y;
+      viewMonth = p.m;
       navTo("dia");
     }
 
-        function renderDia(el) {
-      var d = DB.plan[0];
-      for (var i = 0; i < DB.plan.length; i++) {
-        if (DB.plan[i].fecha === selectedDate) {
-          d = DB.plan[i];
-          break;
-        }
-      }
+    function canStepDay(delta) {
+      var p = parseDateStr(selectedDate);
+      var target = new Date(p.y, p.m, p.d + delta);
+      var minDate = new Date(REAL_YEAR, REAL_MONTH, 1);
+      var maxDate = new Date(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, daysInMonth(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m));
+      return target >= minDate && target <= maxDate;
+    }
+
+    function renderDia(el) {
+      var info = getDayEntryByDate(selectedDate);
+      var d = info.day;
       var r = getRecipeById(d.comidaId);
       var m = getRecipeById(d.meriendaId);
+      var pDate = parseDateStr(d.fecha);
+      var isLunes = (pDate.dow === 1);
 
-      // Totales de proteína acumulada del día (Comida + Merienda)
       var prot80Tot = (r.p80 || 0) + (m.p80 || 0);
       var prot60Tot = (r.p60 || 0) + (m.p60 || 0);
       var protBSc = Math.round(((r.pNino || 0) + (m.pNino || 0)) * 10) / 10;
 
+      var canPrev = canStepDay(-1);
+      var canNext = canStepDay(1);
+
       var html = '<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">' +
-        '<button class="btn btn-outline" style="padding:4px 10px;" onclick="changeDay(-1)">← Ant</button>' +
+        '<button class="btn btn-outline" style="padding:4px 10px;" onclick="changeDay(-1)"' + (canPrev ? '' : ' disabled') + '>← Ant</button>' +
         '<div style="text-align:center;">' +
-          '<div style="font-weight:800; font-size:14px;">' + d.fecha + '</div>' +
-          '<div style="font-size:11px; color:var(--text-muted);">' + (d.tipo === "guarderia" ? "Jornada escolar (Guardería + Cena)" : "Comida y cena familiar en casa") + '</div>' +
+          '<div style="font-weight:800; font-size:13px;">' + formatReadableDate(d.fecha) + '</div>' +
+          '<div style="font-size:10px; color:var(--text-muted);">' +
+            (d.tipo === "guarderia" ? "Jornada escolar (Guardería + Cena)" : "Comida y cena familiar en casa") +
+            (isLunes ? " · Sin pescado" : "") +
+          '</div>' +
         '</div>' +
-        '<button class="btn btn-outline" style="padding:4px 10px;" onclick="changeDay(1)">Sig →</button>' +
+        '<button class="btn btn-outline" style="padding:4px 10px;" onclick="changeDay(1)"' + (canNext ? '' : ' disabled') + '>Sig →</button>' +
       '</div>';
 
       // 1. MENÚ GUARDERÍA DEL BEBÉ
@@ -722,21 +928,22 @@
     }
 
     function changeDay(delta) {
-      var idx = -1;
-      for (var i = 0; i < DB.plan.length; i++) {
-        if (DB.plan[i].fecha === selectedDate) { idx = i; break; }
-      }
-      if (idx !== -1 && DB.plan[idx + delta]) {
-        selectedDate = DB.plan[idx + delta].fecha;
-        render();
-      }
+      if (!canStepDay(delta)) return;
+      var p = parseDateStr(selectedDate);
+      var target = new Date(p.y, p.m, p.d + delta);
+      var ty = target.getFullYear();
+      var tm = target.getMonth();
+      var td = target.getDate();
+      ensureMonthPlan(ty, tm, false);
+      viewYear = ty;
+      viewMonth = tm;
+      selectedDate = formatDateStr(ty, tm, td);
+      render();
     }
 
-        function cambiarMeriendaActual() {
-      var d = null;
-      for (var i = 0; i < DB.plan.length; i++) {
-        if (DB.plan[i].fecha === selectedDate) { d = DB.plan[i]; break; }
-      }
+    function cambiarMeriendaActual() {
+      var info = getDayEntryByDate(selectedDate);
+      var d = info.day;
       if (!d) return;
 
       var meriendas = [];
@@ -755,12 +962,14 @@
     }
 
     function cambiarRecetaActual() {
-      var d = null;
-      var dIdx = -1;
-      for (var i = 0; i < DB.plan.length; i++) {
-        if (DB.plan[i].fecha === selectedDate) { d = DB.plan[i]; dIdx = i; break; }
-      }
+      var info = getDayEntryByDate(selectedDate);
+      var d = info.day;
+      var dIdx = info.idx;
+      var plan = info.plan;
       if (!d) return;
+
+      var pDate = parseDateStr(d.fecha);
+      var isLunes = (pDate.dow === 1);
 
       var comidas = [];
       for (var j = 0; j < ALL_RECIPES.length; j++) {
@@ -768,11 +977,23 @@
       }
       if (comidas.length === 0) return;
 
-      // Filtrar recetas compatibles con este día específico
-      var grupoPrevio = (dIdx > 0 && DB.plan[dIdx - 1]) ? getRecipeById(DB.plan[dIdx - 1].comidaId).grupo : null;
+      // Obtener grupo del día anterior (incluso si fue el último día del mes previo)
+      var grupoPrevio = null;
+      if (dIdx > 0 && plan[dIdx - 1]) {
+        grupoPrevio = getRecipeById(plan[dIdx - 1].comidaId).grupo;
+      } else {
+        var prevInfo = getPrevMonth(pDate.y, pDate.m);
+        var prevPlan = DB && DB.months ? DB.months[getMonthKey(prevInfo.y, prevInfo.m)] : null;
+        if (prevPlan && prevPlan.length > 0) {
+          grupoPrevio = getRecipeById(prevPlan[prevPlan.length - 1].comidaId).grupo;
+        }
+      }
+
       var candidatas = [];
       for (var k = 0; k < comidas.length; k++) {
         var c = comidas[k];
+        // REGLA LUNES: Evitar sugerir pescado como comida principal en casa los lunes
+        if (isLunes && esRecetaDePescado(c)) continue;
         // R10/R11: No repetir grupo de guardería
         if (d.gDay && d.gDay.grupo && c.grupo === d.gDay.grupo) continue;
         // R21: Nitratos
@@ -782,9 +1003,14 @@
         candidatas.push(c);
       }
 
+      if (candidatas.length === 0) {
+        for (var fb = 0; fb < comidas.length; fb++) {
+          if (!isLunes || !esRecetaDePescado(comidas[fb])) candidatas.push(comidas[fb]);
+        }
+      }
       if (candidatas.length === 0) candidatas = comidas;
 
-      var currentIdx = 0;
+      var currentIdx = -1;
       for (var m = 0; m < candidatas.length; m++) {
         if (candidatas[m].id === d.comidaId) { currentIdx = m; break; }
       }
@@ -794,10 +1020,11 @@
     }
 
     function confirmarR15Actual() {
-      for (var i = 0; i < DB.plan.length; i++) {
-        if (DB.plan[i].fecha === selectedDate || !DB.plan[i].confirmado) {
-          DB.plan[i].confirmado = true;
-          if (DB.plan[i].gDay) DB.plan[i].gDay.ok = true;
+      var plan = getCurrentViewPlan();
+      for (var i = 0; i < plan.length; i++) {
+        if (plan[i].fecha === selectedDate || !plan[i].confirmado) {
+          plan[i].confirmado = true;
+          if (plan[i].gDay) plan[i].gDay.ok = true;
         }
       }
       save();
@@ -817,7 +1044,7 @@
           '<div style="background:#e0f2fe; border:1px solid #bae6fd; border-radius:10px; padding:10px;">' +
             '<div style="font-weight:700; color:#0369a1;">🐟 Pescado azul/blanco</div>' +
             '<div style="font-size:16px; font-weight:800; margin:2px 0;">4,5 raciones/sem</div>' +
-            '<div style="font-size:10px; color:#0284c7;">Meta: ≥3 (0 mercurio)</div>' +
+            '<div style="font-size:10px; color:#0284c7;">Meta: ≥3 (0 lunes · 0 mercurio)</div>' +
           '</div>' +
           '<div style="background:#fef9c3; border:1px solid #fef08a; border-radius:10px; padding:10px;">' +
             '<div style="font-weight:700; color:#854d0e;">🥚 Huevos camperos</div>' +
@@ -833,12 +1060,22 @@
       '</div>';
     }
 
-        function renderGuarderia(el) {
+    function renderGuarderia(el) {
+      var plan = getCurrentViewPlan();
+      var onCurrent = isViewingCurrentMonth();
+      var monthLabel = MESES_ES[viewMonth] + " " + viewYear;
+
       var html = '<div class="card">' +
-        '<h2 style="font-size:15px; font-weight:800;">🏫 Menú Guardería (Lector OCR)</h2>' +
-        '<p style="font-size:11px; color:var(--text-muted); margin:4px 0 10px 0;">Sube a foto do menú dende a túa galería. O motor OCR recoñece textos en galego e castelán (peixe, legumes, carnes e nitratos R21).</p>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">' +
+          '<h2 style="font-size:15px; font-weight:800;">🏫 Guardería · ' + monthLabel + '</h2>' +
+          '<div style="display:flex; gap:4px;">' +
+            '<button onclick="goToMonth(\'current\')" class="btn ' + (onCurrent ? 'btn-primary' : 'btn-outline') + '" style="padding:4px 8px; font-size:10px;">Actual</button>' +
+            '<button onclick="goToMonth(\'next\')" class="btn ' + (!onCurrent ? 'btn-primary' : 'btn-outline') + '" style="padding:4px 8px; font-size:10px;">Siguiente</button>' +
+          '</div>' +
+        '</div>' +
+        '<p style="font-size:11px; color:var(--text-muted); margin:4px 0 10px 0;">Sube a foto do menú de <strong>' + monthLabel + '</strong> dende a túa galería. O motor OCR recoñece textos en galego e castelán (peixe, legumes, carnes e nitratos R21).</p>' +
         '<label class="btn btn-primary" style="width:100%; cursor:pointer;">' +
-          '📷 Seleccionar foto del menú escolar' +
+          '📷 Seleccionar foto del menú de ' + MESES_ES[viewMonth] +
           '<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="procesarArchivo(event)">' +
         '</label>' +
         '<div id="ocr-status-box" style="display:none; margin-top:12px; padding:10px; border-radius:10px; background:#f0fdf4; border:1px solid #bbf7d0;">' +
@@ -850,13 +1087,15 @@
       '</div>' +
       '<div style="font-size:12px;">';
 
-      for (var i = 0; i < DB.plan.length; i++) {
-        var p = DB.plan[i];
+      var hayGuarderia = false;
+      for (var i = 0; i < plan.length; i++) {
+        var p = plan[i];
         if (p.gDay) {
+          hayGuarderia = true;
           var g = p.gDay;
           html += '<div class="card" style="padding:10px; display:flex; justify-content:space-between; align-items:center;">' +
             '<div>' +
-              '<div style="font-weight:700;">' + p.fecha + ' ' + (g.nitratos ? '🥬' : '') + '</div>' +
+              '<div style="font-weight:700;">' + formatReadableDate(p.fecha) + ' ' + (g.nitratos ? '🥬' : '') + '</div>' +
               '<div style="font-size:11px; color:var(--text-muted);">' + g.segundo + ' (' + g.grupo + ')</div>' +
             '</div>' +
             (p.confirmado
@@ -866,14 +1105,14 @@
           '</div>';
         }
       }
+      if (!hayGuarderia) {
+        html += '<div class="card" style="font-size:12px; color:var(--text-muted); text-align:center;">Aún no has cargado el menú escolar de ' + monthLabel + '. Sube la foto arriba cuando lo recibas.</div>';
+      }
       html += '</div>';
       el.innerHTML = html;
     }
 
-
     // --- MOTOR OCR EN CLIENTE (Tesseract.js) ---
-    var ocrWorker = null;
-
     async function procesarArchivo(event) {
       var f = event.target.files && event.target.files[0];
       if (!f) return;
@@ -890,7 +1129,7 @@
         }
 
         if (statusText) statusText.textContent = "Iniciando análisis óptico de la imagen...";
-        
+
         var worker = await Tesseract.createWorker('glg+spa', 1, {
           logger: function(m) {
             if (m.status === 'recognizing text') {
@@ -898,7 +1137,7 @@
               if (progressBar) progressBar.style.width = pct + "%";
               if (statusText) statusText.textContent = "Reconociendo texto del menú: " + pct + "%";
             } else if (m.status) {
-              if (statusText) statusText.textContent = "Cargando diccionario en español...";
+              if (statusText) statusText.textContent = "Cargando diccionario en gallego y español...";
             }
           }
         });
@@ -941,13 +1180,11 @@
         return;
       }
 
+      var plan = getCurrentViewPlan();
       var diasLaborables = [];
-      for (var i = 0; i < DB.plan.length; i++) {
-        var d = DB.plan[i];
-        // Determinar día de la semana (Lunes a Viernes)
-        var parts = d.fecha.split("-");
-        var dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-        var dow = dt.getDay();
+      for (var i = 0; i < plan.length; i++) {
+        var d = plan[i];
+        var dow = parseDateStr(d.fecha).dow;
         if (dow >= 1 && dow <= 5) {
           diasLaborables.push(d);
         }
@@ -958,6 +1195,7 @@
         bloques = texto.split("\n").filter(function(l) { return l.trim().length > 3; });
       }
 
+      var nuevaGuarderiaMes = [];
       var idxLaborable = 0;
       for (var b = 0; b < bloques.length && idxLaborable < diasLaborables.length; b++) {
         var frag = bloques[b].trim();
@@ -968,8 +1206,7 @@
           var targetDay = diasLaborables[idxLaborable];
           var esDudoso = (confianzaGlobal < 70) || (clasif.confianza < 75);
 
-          targetDay.tipo = "guarderia";
-          targetDay.gDay = {
+          nuevaGuarderiaMes.push({
             fecha: targetDay.fecha,
             primero: clasif.primero || "Plato de verdura/sopa escolar",
             segundo: clasif.segundo || frag.substring(0, 45),
@@ -979,29 +1216,26 @@
             hidrato: clasif.hidrato,
             nitratos: clasif.nitratos,
             ok: !esDudoso
-          };
-          targetDay.confirmado = !esDudoso;
+          });
           idxLaborable++;
         }
       }
 
-      // Actualizar la lista en memoria de la guardería
-      GUARDERIA_NOV = [];
-      for (var gIdx = 0; gIdx < DB.plan.length; gIdx++) {
-        if (DB.plan[gIdx].gDay) GUARDERIA_NOV.push(DB.plan[gIdx].gDay);
+      var mKey = getMonthKey(viewYear, viewMonth);
+      DB.guarderia[mKey] = nuevaGuarderiaMes;
+      ensureMonthPlan(viewYear, viewMonth, true);
+      if (isViewingCurrentMonth()) {
+        ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, true);
       }
-      // REGLAS R10/R11: Re-armonizar las cenas del hogar para evitar toda colisión con el nuevo menú escolar
-      DB.plan = generarPlanInteligente();
       save();
       render();
-      alert("¡Menú escolar procesado! Se han armonizado automáticamente las 30 cenas familiares para garantizar 0 repeticiones con la guardería.");
+      alert("¡Menú escolar de " + MESES_ES[viewMonth] + " procesado! Se han armonizado las cenas familiares evitando repeticiones con la guardería y sin pescado los lunes.");
     }
 
     function clasificarComida(txt) {
       var low = txt.toLowerCase();
-      // Regla R21: Control de nitratos (espinacas / acelgas en galego e castelán)
       var nitratos = (
-        low.indexOf("espinaca") !== -1 || 
+        low.indexOf("espinaca") !== -1 ||
         low.indexOf("acelga") !== -1 ||
         low.indexOf("espinacas") !== -1 ||
         low.indexOf("acelgas") !== -1
@@ -1011,16 +1245,13 @@
       var ing = "mixto";
       var hidrato = "patata";
 
-      // 1. LEGUMES / LEGUMBRES
       if (low.indexOf("lentell") !== -1 || low.indexOf("lentej") !== -1) {
         grupo = "legumbre"; ing = "lenteja"; hidrato = "legumbre";
       } else if (low.indexOf("garavanzo") !== -1 || low.indexOf("garbanzo") !== -1) {
         grupo = "legumbre"; ing = "garbanzo"; hidrato = "legumbre";
       } else if (low.indexOf("faba") !== -1 || low.indexOf("alubia") !== -1 || low.indexOf("feixón") !== -1 || low.indexOf("feixon") !== -1 || low.indexOf("xudía") !== -1 || low.indexOf("judía") !== -1) {
         grupo = "legumbre"; ing = "alubia"; hidrato = "legumbre";
-      }
-      // 2. PEIXE BRANCO / PESCADO BLANCO
-      else if (low.indexOf("pescada") !== -1 || low.indexOf("merluza") !== -1) {
+      } else if (low.indexOf("pescada") !== -1 || low.indexOf("merluza") !== -1) {
         grupo = "pescado_blanco"; ing = "merluza"; hidrato = "patata";
       } else if (low.indexOf("abadexo") !== -1 || low.indexOf("abadejo") !== -1) {
         grupo = "pescado_blanco"; ing = "abadejo"; hidrato = "patata";
@@ -1038,9 +1269,7 @@
         grupo = "pescado_blanco"; ing = "rape"; hidrato = "patata";
       } else if (low.indexOf("robaliza") !== -1 || low.indexOf("lubina") !== -1 || low.indexOf("dourada") !== -1 || low.indexOf("dorada") !== -1) {
         grupo = "pescado_blanco"; ing = "lubina"; hidrato = "patata";
-      }
-      // 3. PEIXE AZUL / PESCADO AZUL
-      else if (low.indexOf("xarda") !== -1 || low.indexOf("caballa") !== -1 || low.indexOf("verdel") !== -1) {
+      } else if (low.indexOf("xarda") !== -1 || low.indexOf("caballa") !== -1 || low.indexOf("verdel") !== -1) {
         grupo = "pescado_azul"; ing = "xarda"; hidrato = "arroz";
       } else if (low.indexOf("xurel") !== -1 || low.indexOf("chicharro") !== -1) {
         grupo = "pescado_azul"; ing = "xurel"; hidrato = "patata";
@@ -1050,35 +1279,26 @@
         grupo = "pescado_azul"; ing = "bonito"; hidrato = "arroz";
       } else if (low.indexOf("salmón") !== -1 || low.indexOf("salmon") !== -1) {
         grupo = "pescado_azul"; ing = "salmón"; hidrato = "arroz";
-      }
-      // 4. MARISCOS E MOLUSCOS
-      else if (low.indexOf("mexillón") !== -1 || low.indexOf("mexillon") !== -1 || low.indexOf("mejillón") !== -1) {
+      } else if (low.indexOf("mexillón") !== -1 || low.indexOf("mexillon") !== -1 || low.indexOf("mejillón") !== -1) {
         grupo = "marisco_molusco"; ing = "mejillón"; hidrato = "arroz";
       } else if (low.indexOf("choco") !== -1 || low.indexOf("lura") !== -1 || low.indexOf("calamar") !== -1 || low.indexOf("potas") !== -1) {
         grupo = "marisco_molusco"; ing = "choco"; hidrato = "arroz";
       } else if (low.indexOf("berberecho") !== -1 || low.indexOf("ameixa") !== -1 || low.indexOf("almeja") !== -1) {
         grupo = "marisco_molusco"; ing = "berberecho"; hidrato = "patata";
-      }
-      // 5. AVES E COELLO
-      else if (low.indexOf("polo") !== -1 || low.indexOf("pitillo") !== -1 || low.indexOf("pollo") !== -1) {
+      } else if (low.indexOf("polo") !== -1 || low.indexOf("pitillo") !== -1 || low.indexOf("pollo") !== -1) {
         grupo = "ave_conejo"; ing = "pollo"; hidrato = "arroz";
       } else if (low.indexOf("pavo") !== -1 || low.indexOf("perú") !== -1) {
         grupo = "ave_conejo"; ing = "pavo"; hidrato = "pasta";
       } else if (low.indexOf("coello") !== -1 || low.indexOf("conejo") !== -1) {
         grupo = "ave_conejo"; ing = "conejo"; hidrato = "patata";
-      }
-      // 6. CARNE VERMELLA / CARNE ROJA
-      else if (low.indexOf("tenreira") !== -1 || low.indexOf("ternera") !== -1 || low.indexOf("vaca") !== -1 || low.indexOf("bovino") !== -1) {
+      } else if (low.indexOf("tenreira") !== -1 || low.indexOf("ternera") !== -1 || low.indexOf("vaca") !== -1 || low.indexOf("bovino") !== -1) {
         grupo = "carne_roja"; ing = "ternera"; hidrato = "patata";
       } else if (low.indexOf("porco") !== -1 || low.indexOf("cerdo") !== -1 || low.indexOf("raxo") !== -1 || low.indexOf("zorza") !== -1) {
         grupo = "carne_roja"; ing = "cerdo"; hidrato = "patata";
-      }
-      // 7. OVOS / HUEVOS
-      else if (low.indexOf("ovo") !== -1 || low.indexOf("huevo") !== -1 || low.indexOf("tortilla") !== -1 || low.indexOf("revolto") !== -1 || low.indexOf("revuelto") !== -1) {
+      } else if (low.indexOf("ovo") !== -1 || low.indexOf("huevo") !== -1 || low.indexOf("tortilla") !== -1 || low.indexOf("revolto") !== -1 || low.indexOf("revuelto") !== -1) {
         grupo = "huevo"; ing = "huevo"; hidrato = "patata";
       }
 
-      // Detección de base de hidratos acompañante
       if (low.indexOf("arroz") !== -1) hidrato = "arroz";
       else if (low.indexOf("pasta") !== -1 || low.indexOf("macarrón") !== -1 || low.indexOf("macarron") !== -1 || low.indexOf("fideos") !== -1 || low.indexOf("espaguete") !== -1) hidrato = "pasta";
       else if (low.indexOf("pataca") !== -1 || low.indexOf("cachelo") !== -1 || low.indexOf("patata") !== -1) hidrato = "patata";
@@ -1098,7 +1318,6 @@
         confianza: 80
       };
     }
-
 
     function renderCompra(el) {
       el.innerHTML = '<div class="card">' +
@@ -1207,7 +1426,6 @@
       if (!r) return;
       document.getElementById("modal-title").textContent = r.icon + " " + r.id + " · " + r.nombre;
 
-      // Lista de ingredientes con cantidades exactas
       var ingHtml = "";
       if (Array.isArray(r.ingredientes) && r.ingredientes.length > 0) {
         ingHtml = '<div style="margin-bottom:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px;">' +
@@ -1219,7 +1437,6 @@
         ingHtml += '</ul></div>';
       }
 
-      // Elaboración paso a paso específica de la receta
       var pasosHtml = "";
       if (Array.isArray(r.pasos) && r.pasos.length > 0) {
         var tituloPasos = r.tipo === "merienda"
@@ -1242,7 +1459,6 @@
           '</ol></div>';
       }
 
-      // Consejos de preparación y conservación de los libros de referencia
       var consejoHtml = "";
       if (r.consejos) {
         consejoHtml = '<div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px; font-size:11px; color:#166534; line-height:1.5;">' +
@@ -1287,6 +1503,8 @@
           '<strong>Adulto 1:</strong> 80 kg (actividad moderada)<br>' +
           '<strong>Adulto 2:</strong> 60 kg (actividad moderada)<br>' +
           '<strong>Niño:</strong> 2 años (12,5 kg)<br>' +
+          '<strong>Meses activos:</strong> ' + MESES_ES[REAL_MONTH] + ' ' + REAL_YEAR + ' y ' + MESES_ES[NEXT_MONTH_INFO.m] + ' ' + NEXT_MONTH_INFO.y + '<br>' +
+          '<strong>Lunes en casa:</strong> Sin pescado como comida principal<br>' +
           '<strong>Fuente de recetas:</strong> Archivo externo recetas.json (' + ALL_RECIPES.length + ' recetas cargadas)<br>' +
           '<strong>Sal:</strong> 0 g añadida en olla familiar (R24).' +
         '</div>' +
@@ -1308,10 +1526,13 @@
     }
 
     function regenerarMes() {
-      DB.plan = generarPlanInteligente();
-      save();
+      ensureMonthPlan(viewYear, viewMonth, true);
+      if (isViewingCurrentMonth()) {
+        // Mantener continuidad del mes siguiente tras reordenar el mes en curso
+        ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, true);
+      }
       render();
-      alert("Mes reordenado con éxito: 0 colisiones con la guardería y rotación equilibrada de los 8 grupos proteicos.");
+      alert("Mes de " + MESES_ES[viewMonth] + " " + viewYear + " reordenado con éxito: 0 colisiones con la guardería, sin pescado los lunes y rotación equilibrada.");
     }
 
     function closeModal() {
