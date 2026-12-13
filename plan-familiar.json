@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1797194799159,
+  "updatedAt": 1797194853958,
   "months": {
     "2026-12": [
       {
@@ -110,7 +110,7 @@
       {
         "fecha": "2026-12-14",
         "tipo": "casa",
-        "comidaId": "AVE-04",
+        "comidaId": "AVE-05",
         "meriendaId": "MER-08",
         "gDay": null,
         "confirmado": true
