@@ -1,0 +1,742 @@
+{
+  "version": 1,
+  "updatedAt": 1797194799359,
+  "months": {
+    "2026-12": [
+      {
+        "fecha": "2026-12-01",
+        "tipo": "casa",
+        "comidaId": "PBL-04",
+        "meriendaId": "MER-22",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-02",
+        "tipo": "casa",
+        "comidaId": "PAZ-02",
+        "meriendaId": "MER-56",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-03",
+        "tipo": "casa",
+        "comidaId": "HUE-04",
+        "meriendaId": "MER-37",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-04",
+        "tipo": "casa",
+        "comidaId": "LEG-04",
+        "meriendaId": "MER-31",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-05",
+        "tipo": "casa",
+        "comidaId": "MAR-04",
+        "meriendaId": "MER-48",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-06",
+        "tipo": "casa",
+        "comidaId": "PBL-05",
+        "meriendaId": "MER-32",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-07",
+        "tipo": "casa",
+        "comidaId": "AVE-01",
+        "meriendaId": "MER-05",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-08",
+        "tipo": "casa",
+        "comidaId": "PBL-06",
+        "meriendaId": "MER-14",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-09",
+        "tipo": "casa",
+        "comidaId": "PAZ-05",
+        "meriendaId": "MER-47",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-10",
+        "tipo": "casa",
+        "comidaId": "HUE-01",
+        "meriendaId": "MER-53",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-11",
+        "tipo": "casa",
+        "comidaId": "LEG-01",
+        "meriendaId": "MER-22",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-12",
+        "tipo": "casa",
+        "comidaId": "MAR-03",
+        "meriendaId": "MER-57",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-13",
+        "tipo": "casa",
+        "comidaId": "PBL-01",
+        "meriendaId": "MER-30",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-14",
+        "tipo": "casa",
+        "comidaId": "AVE-04",
+        "meriendaId": "MER-08",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-15",
+        "tipo": "casa",
+        "comidaId": "PBL-08",
+        "meriendaId": "MER-06",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-16",
+        "tipo": "casa",
+        "comidaId": "PAZ-03",
+        "meriendaId": "MER-09",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-17",
+        "tipo": "casa",
+        "comidaId": "HUE-02",
+        "meriendaId": "MER-11",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-18",
+        "tipo": "casa",
+        "comidaId": "LEG-05",
+        "meriendaId": "MER-13",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-19",
+        "tipo": "casa",
+        "comidaId": "MAR-01",
+        "meriendaId": "MER-26",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-20",
+        "tipo": "casa",
+        "comidaId": "PBL-02",
+        "meriendaId": "MER-04",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-21",
+        "tipo": "casa",
+        "comidaId": "AVE-05",
+        "meriendaId": "MER-14",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-22",
+        "tipo": "casa",
+        "comidaId": "PBL-05",
+        "meriendaId": "MER-19",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-23",
+        "tipo": "casa",
+        "comidaId": "PAZ-01",
+        "meriendaId": "MER-06",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-24",
+        "tipo": "casa",
+        "comidaId": "HUE-04",
+        "meriendaId": "MER-40",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-25",
+        "tipo": "casa",
+        "comidaId": "LEG-03",
+        "meriendaId": "MER-44",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-26",
+        "tipo": "casa",
+        "comidaId": "MAR-02",
+        "meriendaId": "MER-49",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-27",
+        "tipo": "casa",
+        "comidaId": "PBL-04",
+        "meriendaId": "MER-38",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-28",
+        "tipo": "casa",
+        "comidaId": "AVE-02",
+        "meriendaId": "MER-24",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-29",
+        "tipo": "casa",
+        "comidaId": "PBL-01",
+        "meriendaId": "MER-41",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-30",
+        "tipo": "casa",
+        "comidaId": "PAZ-05",
+        "meriendaId": "MER-11",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2026-12-31",
+        "tipo": "casa",
+        "comidaId": "HUE-01",
+        "meriendaId": "MER-39",
+        "gDay": null,
+        "confirmado": true
+      }
+    ],
+    "2027-01": [
+      {
+        "fecha": "2027-01-01",
+        "tipo": "casa",
+        "comidaId": "LEG-02",
+        "meriendaId": "MER-46",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-02",
+        "tipo": "casa",
+        "comidaId": "MAR-05",
+        "meriendaId": "MER-34",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-03",
+        "tipo": "casa",
+        "comidaId": "PBL-07",
+        "meriendaId": "MER-01",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-04",
+        "tipo": "casa",
+        "comidaId": "AVE-01",
+        "meriendaId": "MER-17",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-05",
+        "tipo": "casa",
+        "comidaId": "PBL-02",
+        "meriendaId": "MER-07",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-06",
+        "tipo": "casa",
+        "comidaId": "PAZ-03",
+        "meriendaId": "MER-28",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-07",
+        "tipo": "casa",
+        "comidaId": "HUE-03",
+        "meriendaId": "MER-03",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-08",
+        "tipo": "casa",
+        "comidaId": "LEG-01",
+        "meriendaId": "MER-56",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-09",
+        "tipo": "casa",
+        "comidaId": "MAR-01",
+        "meriendaId": "MER-06",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-10",
+        "tipo": "casa",
+        "comidaId": "PBL-05",
+        "meriendaId": "MER-34",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-11",
+        "tipo": "casa",
+        "comidaId": "AVE-04",
+        "meriendaId": "MER-46",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-12",
+        "tipo": "casa",
+        "comidaId": "PBL-04",
+        "meriendaId": "MER-14",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-13",
+        "tipo": "casa",
+        "comidaId": "PAZ-04",
+        "meriendaId": "MER-18",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-14",
+        "tipo": "casa",
+        "comidaId": "HUE-05",
+        "meriendaId": "MER-01",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-15",
+        "tipo": "casa",
+        "comidaId": "LEG-03",
+        "meriendaId": "MER-09",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-16",
+        "tipo": "casa",
+        "comidaId": "MAR-06",
+        "meriendaId": "MER-19",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-17",
+        "tipo": "casa",
+        "comidaId": "PBL-03",
+        "meriendaId": "MER-28",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-18",
+        "tipo": "casa",
+        "comidaId": "AVE-03",
+        "meriendaId": "MER-10",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-19",
+        "tipo": "casa",
+        "comidaId": "PBL-01",
+        "meriendaId": "MER-23",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-20",
+        "tipo": "casa",
+        "comidaId": "PAZ-01",
+        "meriendaId": "MER-38",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-21",
+        "tipo": "casa",
+        "comidaId": "HUE-06",
+        "meriendaId": "MER-32",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-22",
+        "tipo": "casa",
+        "comidaId": "LEG-04",
+        "meriendaId": "MER-30",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-23",
+        "tipo": "casa",
+        "comidaId": "MAR-02",
+        "meriendaId": "MER-24",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-24",
+        "tipo": "casa",
+        "comidaId": "PBL-08",
+        "meriendaId": "MER-09",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-25",
+        "tipo": "casa",
+        "comidaId": "AVE-05",
+        "meriendaId": "MER-47",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-26",
+        "tipo": "casa",
+        "comidaId": "PBL-02",
+        "meriendaId": "MER-46",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-27",
+        "tipo": "casa",
+        "comidaId": "PAZ-05",
+        "meriendaId": "MER-43",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-28",
+        "tipo": "casa",
+        "comidaId": "HUE-03",
+        "meriendaId": "MER-33",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-29",
+        "tipo": "casa",
+        "comidaId": "LEG-05",
+        "meriendaId": "MER-57",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-30",
+        "tipo": "casa",
+        "comidaId": "MAR-05",
+        "meriendaId": "MER-39",
+        "gDay": null,
+        "confirmado": true
+      },
+      {
+        "fecha": "2027-01-31",
+        "tipo": "casa",
+        "comidaId": "PBL-05",
+        "meriendaId": "MER-40",
+        "gDay": null,
+        "confirmado": true
+      }
+    ]
+  },
+  "guarderia": {
+    "2026-11": [
+      {
+        "fecha": "2026-11-02",
+        "primero": "Crema de puerros y patata",
+        "segundo": "Pollo guisado con arroz",
+        "postre": "Manzana asada",
+        "grupo": "ave_conejo",
+        "ing": "pollo",
+        "hidrato": "arroz",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-03",
+        "primero": "Crema de calabacín",
+        "segundo": "Merluza al horno con patata",
+        "postre": "Pera",
+        "grupo": "pescado_blanco",
+        "ing": "merluza",
+        "hidrato": "patata",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-04",
+        "primero": "Crema de espinacas",
+        "segundo": "Lentejas estofadas con verduras",
+        "postre": "Mandarina",
+        "grupo": "legumbre",
+        "ing": "lenteja",
+        "hidrato": "legumbre",
+        "nitratos": true,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-05",
+        "primero": "Sopa de fideos vegetal",
+        "segundo": "Tortilla francesa con calabaza",
+        "postre": "Plátano",
+        "grupo": "huevo",
+        "ing": "huevo",
+        "hidrato": "pasta",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-06",
+        "primero": "Puré de coliflor",
+        "segundo": "Xarda (verdel) al horno con arroz",
+        "postre": "Yogur",
+        "grupo": "pescado_azul",
+        "ing": "xarda",
+        "hidrato": "arroz",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-09",
+        "primero": "Caldo de repollo blanco",
+        "segundo": "Garbanzos con calabaza y arroz",
+        "postre": "Manzana",
+        "grupo": "legumbre",
+        "ing": "garbanzo",
+        "hidrato": "legumbre",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-10",
+        "primero": "Crema de zanahoria",
+        "segundo": "Pavo con patata cocida",
+        "postre": "Kiwi",
+        "grupo": "ave_conejo",
+        "ing": "pavo",
+        "hidrato": "patata",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-11",
+        "primero": "Crema de calabaza con acelgas",
+        "segundo": "Abadejo al vapor con pan",
+        "postre": "Pera",
+        "grupo": "pescado_blanco",
+        "ing": "abadejo",
+        "hidrato": "pan",
+        "nitratos": true,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-12",
+        "primero": "Brócoli al vapor",
+        "segundo": "Macarrones con ternera picada",
+        "postre": "Mandarina",
+        "grupo": "carne_roja",
+        "ing": "ternera",
+        "hidrato": "pasta",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-13",
+        "primero": "Crema de huerta",
+        "segundo": "Huevo cocido con arroz meloso",
+        "postre": "Yogur",
+        "grupo": "huevo",
+        "ing": "huevo",
+        "hidrato": "arroz",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-16",
+        "primero": "Crema de puerro",
+        "segundo": "Alubias blancas con verduras",
+        "postre": "Naranja",
+        "grupo": "legumbre",
+        "ing": "alubia",
+        "hidrato": "legumbre",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-17",
+        "primero": "Judías verdes con patata",
+        "segundo": "Pollo al horno con pan",
+        "postre": "Plátano",
+        "grupo": "ave_conejo",
+        "ing": "pollo",
+        "hidrato": "patata",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-18",
+        "primero": "Acelgas rehogadas",
+        "segundo": "Fideuá de lirio sin espinas",
+        "postre": "Manzana",
+        "grupo": "pescado_blanco",
+        "ing": "lirio",
+        "hidrato": "pasta",
+        "nitratos": true,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-19",
+        "primero": "Crema de coliflor",
+        "segundo": "Tortilla de patata cuajada",
+        "postre": "Pera",
+        "grupo": "huevo",
+        "ing": "huevo",
+        "hidrato": "patata",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-20",
+        "primero": "Arroz con verduras",
+        "segundo": "Bonito del norte con tomate",
+        "postre": "Yogur",
+        "grupo": "pescado_azul",
+        "ing": "bonito",
+        "hidrato": "arroz",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-23",
+        "primero": "Crema de zanahoria",
+        "segundo": "Lentejas pardinas con arroz",
+        "postre": "Mandarina",
+        "grupo": "legumbre",
+        "ing": "lenteja",
+        "hidrato": "legumbre",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-24",
+        "primero": "Calabacín al vapor",
+        "segundo": "Merluza en salsa verde",
+        "postre": "Kiwi",
+        "grupo": "pescado_blanco",
+        "ing": "merluza",
+        "hidrato": "patata",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-25",
+        "primero": "Crema de espinacas",
+        "segundo": "Conejo guisado con arroz",
+        "postre": "Manzana",
+        "grupo": "ave_conejo",
+        "ing": "conejo",
+        "hidrato": "arroz",
+        "nitratos": true,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-26",
+        "primero": "Sopa de estrellas",
+        "segundo": "Guiso de pavo [duda OCR]",
+        "postre": "Pera",
+        "grupo": "ave_conejo",
+        "ing": "pavo",
+        "hidrato": "pasta",
+        "nitratos": false,
+        "ok": false
+      },
+      {
+        "fecha": "2026-11-27",
+        "primero": "Puré de calabaza",
+        "segundo": "Xurel al horno con pan",
+        "postre": "Yogur",
+        "grupo": "pescado_azul",
+        "ing": "xurel",
+        "hidrato": "patata",
+        "nitratos": false,
+        "ok": true
+      },
+      {
+        "fecha": "2026-11-30",
+        "primero": "Brócoli con zanahoria",
+        "segundo": "Garbanzos con espinacas",
+        "postre": "Mandarina",
+        "grupo": "legumbre",
+        "ing": "garbanzo",
+        "hidrato": "legumbre",
+        "nitratos": true,
+        "ok": true
+      }
+    ]
+  },
+  "revs": {}
+}
