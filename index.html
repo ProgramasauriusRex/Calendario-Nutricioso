@@ -215,6 +215,9 @@
     <header>
       <h1>Plan Familiar Dieta Mediterránea</h1>
       <p id="header-desc">Familia con 2 adultos y 1 bebé</p>
+      <div style="margin-top:6px;">
+        <button id="gh-sync-pill" onclick="onSyncPillClick()" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.28); border-radius:9999px; padding:3px 10px; font-size:10px; font-weight:700; cursor:pointer;">☁️ Comprobando sincronización...</button>
+      </div>
     </header>
 
     <div id="sync-toast" style="display:none; background:#ecfdf5; border-bottom:2px solid #10b981; color:#065f46; padding:10px 14px; font-size:11px; font-weight:700; text-align:center;"></div>
@@ -247,10 +250,24 @@
   <script>
     var KEY_PLAN = "NUTRIFAMI_PLAN_V9_SYNC";
     var KEY_RECIPES = "NUTRIFAMI_RECETAS_CACHE_V2_DETAILED";
+    var KEY_GH_SYNC = "NUTRIFAMI_GITHUB_SYNC_CFG_V1";
     var DB = null;
     var ALL_RECIPES = [];
     var currentTab = "mes";
     var filterState = { q: "", tipo: "todos", grupo: "todos" };
+
+    var GH_CFG = null;
+    var ghSyncState = {
+      status: "unconfigured", // unconfigured | readonly | syncing | saving | ok | error
+      lastSyncAt: null,
+      lastSha: null,
+      lastError: null,
+      inFlight: false,
+      pendingPush: false,
+      debounceTimer: null,
+      lastPullAt: 0,
+      pollTimer: null
+    };
 
     var MESES_ES = [
       "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -270,6 +287,10 @@
 
     function formatDateStr(y, m, d) {
       return y + "-" + pad2(m + 1) + "-" + pad2(d);
+    }
+
+    function formatSyncTime(dt) {
+      return pad2(dt.getHours()) + ":" + pad2(dt.getMinutes());
     }
 
     function getMonthKey(y, m) {
@@ -312,6 +333,14 @@
       };
     }
 
+    function escapeHtmlAttr(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
     // Generador pseudoaleatorio determinista (Mulberry32) para que todos los teléfonos
     // generen exactamente el mismo calendario base para cada año y mes
     function createSeededRng(seedStr) {
@@ -330,14 +359,584 @@
       };
     }
 
-    function showToast(msg) {
+    var toastTimer = null;
+    function showToast(msg, isError) {
       var el = document.getElementById("sync-toast");
       if (!el) return;
       el.textContent = msg;
+      if (isError) {
+        el.style.background = "#fef2f2";
+        el.style.borderBottomColor = "#ef4444";
+        el.style.color = "#991b1b";
+      } else {
+        el.style.background = "#ecfdf5";
+        el.style.borderBottomColor = "#10b981";
+        el.style.color = "#065f46";
+      }
       el.style.display = "block";
-      setTimeout(function() {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() {
         el.style.display = "none";
       }, 4500);
+    }
+
+    // --- CONFIGURACIÓN Y MOTOR DE SINCRONIZACIÓN AUTOMÁTICA CON GITHUB ---
+    function detectDefaultGitHubConfig() {
+      var owner = "";
+      var repo = "Calendario-Nutricioso";
+      try {
+        var host = (window.location && window.location.hostname) ? window.location.hostname : "";
+        var path = (window.location && window.location.pathname) ? window.location.pathname : "";
+        var m = host.match(/^([^.]+)\.github\.io$/i);
+        if (m) {
+          owner = m[1];
+          var segs = path.split("/").filter(function(s) { return s && s.indexOf(".html") === -1; });
+          if (segs.length > 0) repo = segs[0];
+        }
+      } catch(e) {}
+      return {
+        owner: owner,
+        repo: repo,
+        branch: "main",
+        path: "plan-familiar.json",
+        token: ""
+      };
+    }
+
+    function loadGitHubConfig() {
+      var def = detectDefaultGitHubConfig();
+      try {
+        var raw = localStorage.getItem(KEY_GH_SYNC);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          GH_CFG = {
+            owner: (parsed.owner || def.owner || "").trim(),
+            repo: (parsed.repo || def.repo || "Calendario-Nutricioso").trim(),
+            branch: (parsed.branch || "main").trim(),
+            path: (parsed.path || "plan-familiar.json").trim().replace(/^\/+/, ""),
+            token: (parsed.token || "").trim()
+          };
+          return GH_CFG;
+        }
+      } catch(e) {}
+      GH_CFG = def;
+      return GH_CFG;
+    }
+
+    function saveGitHubConfigToStorage(cfg) {
+      GH_CFG = {
+        owner: (cfg.owner || "").trim(),
+        repo: (cfg.repo || "Calendario-Nutricioso").trim(),
+        branch: (cfg.branch || "main").trim(),
+        path: (cfg.path || "plan-familiar.json").trim().replace(/^\/+/, "") || "plan-familiar.json",
+        token: (cfg.token || "").trim()
+      };
+      try { localStorage.setItem(KEY_GH_SYNC, JSON.stringify(GH_CFG)); } catch(e) {}
+    }
+
+    function isGitHubWritable() {
+      return !!(GH_CFG && GH_CFG.owner && GH_CFG.repo && GH_CFG.token);
+    }
+
+    function utf8ToBase64(str) {
+      if (typeof TextEncoder !== "undefined") {
+        var bytes = new TextEncoder().encode(str);
+        var bin = "";
+        for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+      return btoa(unescape(encodeURIComponent(str)));
+    }
+
+    function base64ToUtf8(b64) {
+      var clean = (b64 || "").replace(/\s/g, "");
+      var bin = atob(clean);
+      if (typeof TextDecoder !== "undefined") {
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder("utf-8").decode(bytes);
+      }
+      return decodeURIComponent(escape(bin));
+    }
+
+    function getGitHubApiUrl() {
+      var cleanPath = (GH_CFG.path || "plan-familiar.json").split("/").map(encodeURIComponent).join("/");
+      return "https://api.github.com/repos/" +
+        encodeURIComponent(GH_CFG.owner) + "/" +
+        encodeURIComponent(GH_CFG.repo) + "/contents/" + cleanPath;
+    }
+
+    function getGitHubHeaders(isWrite) {
+      var h = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      };
+      if (GH_CFG && GH_CFG.token) {
+        h["Authorization"] = "Bearer " + GH_CFG.token;
+      }
+      if (isWrite) {
+        h["Content-Type"] = "application/json";
+      }
+      return h;
+    }
+
+    function updateSyncPill() {
+      var pill = document.getElementById("gh-sync-pill");
+      if (!pill) return;
+      var st = ghSyncState.status;
+      if (st === "saving") {
+        pill.textContent = "⏳ Guardando en GitHub...";
+        pill.style.background = "rgba(245, 158, 11, 0.28)";
+        pill.style.borderColor = "rgba(253, 230, 138, 0.7)";
+      } else if (st === "syncing") {
+        pill.textContent = "🔄 Sincronizando con GitHub...";
+        pill.style.background = "rgba(59, 130, 246, 0.28)";
+        pill.style.borderColor = "rgba(191, 219, 254, 0.7)";
+      } else if (st === "ok") {
+        var hora = ghSyncState.lastSyncAt ? " · " + formatSyncTime(new Date(ghSyncState.lastSyncAt)) : "";
+        pill.textContent = "☁️ GitHub sincronizado" + hora;
+        pill.style.background = "rgba(16, 185, 129, 0.28)";
+        pill.style.borderColor = "rgba(167, 243, 208, 0.7)";
+      } else if (st === "readonly") {
+        pill.textContent = "👁️ Lectura GitHub · Configura token para guardar";
+        pill.style.background = "rgba(59, 130, 246, 0.25)";
+        pill.style.borderColor = "rgba(191, 219, 254, 0.65)";
+      } else if (st === "error") {
+        pill.textContent = "⚠️ Error GitHub (toca para revisar)";
+        pill.style.background = "rgba(239, 68, 68, 0.35)";
+        pill.style.borderColor = "rgba(254, 202, 202, 0.8)";
+      } else {
+        pill.textContent = "⚙️ Activar sincronización GitHub";
+        pill.style.background = "rgba(255, 255, 255, 0.16)";
+        pill.style.borderColor = "rgba(255, 255, 255, 0.32)";
+      }
+
+      var statusBox = document.getElementById("gh-ajustes-status");
+      if (statusBox) {
+        statusBox.innerHTML = buildGitHubStatusBannerHtml();
+      }
+    }
+
+    function buildGitHubStatusBannerHtml() {
+      var st = ghSyncState.status;
+      if (st === "ok") {
+        var hora = ghSyncState.lastSyncAt ? formatSyncTime(new Date(ghSyncState.lastSyncAt)) : "--:--";
+        return '<div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; border-radius:10px; padding:8px 10px; font-size:11px; margin-bottom:10px;">' +
+          '✅ <strong>Conectado a GitHub</strong> (' + escapeHtmlAttr(GH_CFG.owner) + '/' + escapeHtmlAttr(GH_CFG.repo) + ') · Última sincronización: <strong>' + hora + '</strong>' +
+        '</div>';
+      }
+      if (st === "saving" || st === "syncing") {
+        return '<div style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; border-radius:10px; padding:8px 10px; font-size:11px; margin-bottom:10px;">' +
+          '🔄 <strong>' + (st === "saving" ? "Guardando cambios en GitHub..." : "Comprobando cambios en GitHub...") + '</strong>' +
+        '</div>';
+      }
+      if (st === "error") {
+        return '<div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:10px; padding:8px 10px; font-size:11px; margin-bottom:10px;">' +
+          '⚠️ <strong>Error de sincronización:</strong> ' + escapeHtmlAttr(ghSyncState.lastError || "No se pudo conectar con GitHub.") +
+        '</div>';
+      }
+      if (st === "readonly") {
+        return '<div style="background:#f0f9ff; border:1px solid #bae6fd; color:#0369a1; border-radius:10px; padding:8px 10px; font-size:11px; margin-bottom:10px;">' +
+          '👁️ <strong>Modo solo lectura:</strong> Has recibido el plan desde GitHub. Introduce el token para que tus cambios también se guarden automáticamente.' +
+        '</div>';
+      }
+      return '<div style="background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:10px; padding:8px 10px; font-size:11px; margin-bottom:10px;">' +
+        '📴 <strong>Sincronización automática desactivada.</strong> Introduce tu token de GitHub abajo una sola vez para sincronizar todos los móviles de la familia.' +
+      '</div>';
+    }
+
+    function onSyncPillClick() {
+      if (isGitHubWritable()) {
+        sincronizarAhoraGitHub();
+      } else {
+        navTo("ajustes");
+      }
+    }
+
+    function adoptarDatosRemotos(remoteData) {
+      if (!remoteData || !remoteData.months) return false;
+      DB = {
+        months: remoteData.months || {},
+        guarderia: remoteData.guarderia || {},
+        revs: remoteData.revs || {},
+        updatedAt: remoteData.updatedAt || Date.now(),
+        _dirty: false
+      };
+      if (!DB.guarderia["2026-11"]) {
+        DB.guarderia["2026-11"] = JSON.parse(JSON.stringify(GUARDERIA_NOV));
+      }
+      saveLocalOnly();
+      ensureMonthPlan(REAL_YEAR, REAL_MONTH, false);
+      ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, false);
+      render();
+      return true;
+    }
+
+    async function pullReadOnlyPublicPlan() {
+      try {
+        var path = (GH_CFG && GH_CFG.path) ? GH_CFG.path : "plan-familiar.json";
+        var resp = await fetch(path + "?cache_bust=" + Date.now(), { cache: "no-store" });
+        if (!resp.ok) return false;
+        var remoteData = await resp.json();
+        if (remoteData && remoteData.months) {
+          var remoteTs = remoteData.updatedAt || 0;
+          var localTs = (DB && DB.updatedAt) ? DB.updatedAt : 0;
+          if (remoteTs > localTs) {
+            adoptarDatosRemotos(remoteData);
+            ghSyncState.status = "readonly";
+            ghSyncState.lastSyncAt = Date.now();
+            updateSyncPill();
+            return true;
+          }
+        }
+      } catch(e) {}
+      return false;
+    }
+
+    async function pullFromGitHub(opts) {
+      opts = opts || {};
+      if (!isGitHubWritable()) {
+        if (!opts.skipReadOnlyFallback) {
+          await pullReadOnlyPublicPlan();
+        }
+        if (ghSyncState.status !== "readonly") {
+          ghSyncState.status = "unconfigured";
+          updateSyncPill();
+        }
+        return { ok: false, reason: "unconfigured" };
+      }
+
+      if (ghSyncState.inFlight) return { ok: false, reason: "busy" };
+
+      ghSyncState.inFlight = true;
+      ghSyncState.lastPullAt = Date.now();
+      if (!opts.silent) {
+        ghSyncState.status = "syncing";
+        updateSyncPill();
+      }
+
+      try {
+        var url = getGitHubApiUrl() + "?ref=" + encodeURIComponent(GH_CFG.branch || "main");
+        var resp = await fetch(url, {
+          method: "GET",
+          cache: "no-store",
+          headers: getGitHubHeaders(false)
+        });
+
+        if (resp.status === 404) {
+          ghSyncState.lastSha = null;
+          ghSyncState.inFlight = false;
+          if (opts.allowCreateIfMissing !== false) {
+            if (!DB.updatedAt) DB.updatedAt = Date.now();
+            DB._dirty = true;
+            saveLocalOnly();
+            return await pushToGitHub(0);
+          }
+          ghSyncState.status = "ok";
+          ghSyncState.lastSyncAt = Date.now();
+          ghSyncState.lastError = null;
+          updateSyncPill();
+          return { ok: true, created: false };
+        }
+
+        if (!resp.ok) {
+          var errMsg = "HTTP " + resp.status;
+          if (resp.status === 401) errMsg = "Token inválido o caducado (401).";
+          else if (resp.status === 403) errMsg = "Sin permiso Contents (Read & write) en " + GH_CFG.repo + " (403).";
+          else if (resp.status === 404) errMsg = "Repositorio o rama no encontrada (404).";
+          ghSyncState.status = "error";
+          ghSyncState.lastError = errMsg;
+          updateSyncPill();
+          return { ok: false, error: errMsg };
+        }
+
+        var data = await resp.json();
+        ghSyncState.lastSha = data.sha || null;
+
+        var remoteText = data.content ? base64ToUtf8(data.content) : "";
+        var remoteData = remoteText ? JSON.parse(remoteText) : null;
+        var remoteTs = (remoteData && remoteData.updatedAt) ? remoteData.updatedAt : 0;
+        var localTs = (DB && DB.updatedAt) ? DB.updatedAt : 0;
+
+        var updatedFromRemote = false;
+        var needPushLocal = false;
+
+        if (remoteData && remoteData.months && (opts.forceRemote || remoteTs > localTs)) {
+          adoptarDatosRemotos(remoteData);
+          updatedFromRemote = true;
+        } else if (DB && DB._dirty && localTs >= remoteTs) {
+          needPushLocal = true;
+        }
+
+        ghSyncState.inFlight = false;
+
+        if (needPushLocal) {
+          return await pushToGitHub(0);
+        }
+
+        ghSyncState.status = "ok";
+        ghSyncState.lastSyncAt = Date.now();
+        ghSyncState.lastError = null;
+        updateSyncPill();
+
+        if (updatedFromRemote && opts.notifyOnUpdate !== false) {
+          showToast("☁️ Calendario actualizado desde GitHub.");
+        }
+
+        return { ok: true, updatedFromRemote: updatedFromRemote };
+      } catch (err) {
+        ghSyncState.status = "error";
+        ghSyncState.lastError = (err && err.message) ? err.message : "Error de red al conectar con GitHub.";
+        updateSyncPill();
+        return { ok: false, error: ghSyncState.lastError };
+      } finally {
+        ghSyncState.inFlight = false;
+        if (ghSyncState.pendingPush) {
+          ghSyncState.pendingPush = false;
+          scheduleGitHubPush();
+        }
+      }
+    }
+
+    async function pushToGitHub(retryCount) {
+      retryCount = retryCount || 0;
+      if (!isGitHubWritable()) return { ok: false, reason: "unconfigured" };
+
+      if (ghSyncState.inFlight) {
+        ghSyncState.pendingPush = true;
+        return { ok: false, reason: "queued" };
+      }
+
+      ghSyncState.inFlight = true;
+      ghSyncState.status = "saving";
+      updateSyncPill();
+
+      try {
+        var baseUrl = getGitHubApiUrl();
+        var branch = GH_CFG.branch || "main";
+
+        // Obtener el SHA más reciente si aún no lo tenemos (evita 422 al actualizar un archivo ya existente)
+        if (!ghSyncState.lastSha) {
+          var checkResp = await fetch(baseUrl + "?ref=" + encodeURIComponent(branch), {
+            method: "GET",
+            cache: "no-store",
+            headers: getGitHubHeaders(false)
+          });
+          if (checkResp.ok) {
+            var checkJson = await checkResp.json();
+            ghSyncState.lastSha = checkJson.sha || null;
+          } else if (checkResp.status !== 404) {
+            var cErr = checkResp.status === 401
+              ? "Token inválido o caducado (401)."
+              : checkResp.status === 403
+                ? "Falta permiso Contents: Read and write (403)."
+                : "Error comprobando repositorio (HTTP " + checkResp.status + ").";
+            ghSyncState.status = "error";
+            ghSyncState.lastError = cErr;
+            updateSyncPill();
+            return { ok: false, error: cErr };
+          }
+        }
+
+        if (!DB.updatedAt) DB.updatedAt = Date.now();
+        var payloadObj = {
+          version: 1,
+          updatedAt: DB.updatedAt,
+          months: DB.months || {},
+          guarderia: DB.guarderia || {},
+          revs: DB.revs || {}
+        };
+
+        var putBody = {
+          message: "Actualizar calendario familiar (" + formatSyncTime(new Date()) + ")",
+          content: utf8ToBase64(JSON.stringify(payloadObj, null, 2)),
+          branch: branch
+        };
+        if (ghSyncState.lastSha) {
+          putBody.sha = ghSyncState.lastSha;
+        }
+
+        var putResp = await fetch(baseUrl, {
+          method: "PUT",
+          cache: "no-store",
+          headers: getGitHubHeaders(true),
+          body: JSON.stringify(putBody)
+        });
+
+        if (putResp.ok) {
+          var putJson = await putResp.json();
+          if (putJson && putJson.content && putJson.content.sha) {
+            ghSyncState.lastSha = putJson.content.sha;
+          }
+          DB._dirty = false;
+          saveLocalOnly();
+          ghSyncState.status = "ok";
+          ghSyncState.lastSyncAt = Date.now();
+          ghSyncState.lastError = null;
+          updateSyncPill();
+          return { ok: true };
+        }
+
+        // Conflicto de SHA (el otro teléfono guardó justo antes): refrescamos SHA y reintentamos
+        if ((putResp.status === 409 || putResp.status === 422) && retryCount < 2) {
+          ghSyncState.lastSha = null;
+          ghSyncState.inFlight = false;
+          return await pushToGitHub(retryCount + 1);
+        }
+
+        var pErr = "HTTP " + putResp.status;
+        if (putResp.status === 401) pErr = "Token inválido o caducado (401).";
+        else if (putResp.status === 403) pErr = "El token no tiene permiso de escritura (Contents: Read and write).";
+        else if (putResp.status === 404) pErr = "Repositorio '" + GH_CFG.owner + "/" + GH_CFG.repo + "' o rama '" + branch + "' no encontrados.";
+        ghSyncState.status = "error";
+        ghSyncState.lastError = pErr;
+        updateSyncPill();
+        return { ok: false, error: pErr };
+      } catch (err) {
+        ghSyncState.status = "error";
+        ghSyncState.lastError = (err && err.message) ? err.message : "Error de red guardando en GitHub.";
+        updateSyncPill();
+        return { ok: false, error: ghSyncState.lastError };
+      } finally {
+        ghSyncState.inFlight = false;
+        if (ghSyncState.pendingPush) {
+          ghSyncState.pendingPush = false;
+          scheduleGitHubPush();
+        }
+      }
+    }
+
+    function scheduleGitHubPush() {
+      if (!isGitHubWritable()) return;
+      if (ghSyncState.debounceTimer) clearTimeout(ghSyncState.debounceTimer);
+      ghSyncState.status = "saving";
+      updateSyncPill();
+      ghSyncState.debounceTimer = setTimeout(function() {
+        ghSyncState.debounceTimer = null;
+        pushToGitHub(0);
+      }, 1200);
+    }
+
+    async function sincronizarAhoraGitHub() {
+      if (!isGitHubWritable()) {
+        navTo("ajustes");
+        showToast("Configura tu token de GitHub en Ajustes para activar la sincronización automática.");
+        return;
+      }
+      if (ghSyncState.debounceTimer) {
+        clearTimeout(ghSyncState.debounceTimer);
+        ghSyncState.debounceTimer = null;
+      }
+      var res = await pullFromGitHub({ silent: false, allowCreateIfMissing: true, notifyOnUpdate: false });
+      if (res.ok) {
+        if (res.updatedFromRemote) {
+          showToast("☁️ Descargado el calendario actualizado desde GitHub.");
+        } else {
+          showToast("✅ Calendario sincronizado con GitHub.");
+        }
+      } else if (res.error) {
+        showToast("⚠️ " + res.error, true);
+      }
+    }
+
+    async function guardarConfigGitHub() {
+      var ownerEl = document.getElementById("gh-owner");
+      var repoEl = document.getElementById("gh-repo");
+      var branchEl = document.getElementById("gh-branch");
+      var pathEl = document.getElementById("gh-path");
+      var tokenEl = document.getElementById("gh-token");
+
+      var owner = ownerEl ? ownerEl.value.trim() : "";
+      var repo = repoEl ? repoEl.value.trim() : "";
+      var branch = branchEl ? branchEl.value.trim() : "main";
+      var path = pathEl ? pathEl.value.trim() : "plan-familiar.json";
+      var token = tokenEl ? tokenEl.value.trim() : "";
+
+      if (!owner || !repo || !token) {
+        showToast("⚠️ Completa Usuario, Repositorio y Token de GitHub.", true);
+        return;
+      }
+
+      saveGitHubConfigToStorage({
+        owner: owner,
+        repo: repo,
+        branch: branch || "main",
+        path: path || "plan-familiar.json",
+        token: token
+      });
+      ghSyncState.lastSha = null;
+      iniciarAutoSyncListeners();
+
+      var res = await pullFromGitHub({ silent: false, allowCreateIfMissing: true, notifyOnUpdate: false });
+      if (res.ok) {
+        if (res.updatedFromRemote) {
+          showToast("✅ Conectado a GitHub. Calendario familiar descargado.");
+        } else {
+          showToast("✅ Conectado y guardado en GitHub (" + GH_CFG.path + ").");
+        }
+      } else {
+        showToast("⚠️ " + (res.error || "No se pudo conectar con GitHub."), true);
+      }
+      render();
+    }
+
+    function borrarTokenGitHub() {
+      if (!confirm("¿Desconectar la sincronización automática con GitHub en este teléfono?")) return;
+      saveGitHubConfigToStorage({
+        owner: GH_CFG ? GH_CFG.owner : "",
+        repo: GH_CFG ? GH_CFG.repo : "Calendario-Nutricioso",
+        branch: GH_CFG ? GH_CFG.branch : "main",
+        path: GH_CFG ? GH_CFG.path : "plan-familiar.json",
+        token: ""
+      });
+      ghSyncState.status = "unconfigured";
+      ghSyncState.lastSha = null;
+      ghSyncState.lastError = null;
+      updateSyncPill();
+      render();
+      showToast("Token eliminado de este teléfono.");
+    }
+
+    function toggleTokenVisibility() {
+      var input = document.getElementById("gh-token");
+      if (!input) return;
+      input.type = (input.type === "password") ? "text" : "password";
+    }
+
+    var listenersInitialized = false;
+    function iniciarAutoSyncListeners() {
+      if (listenersInitialized) return;
+      listenersInitialized = true;
+
+      document.addEventListener("visibilitychange", function() {
+        if (document.visibilityState === "visible" && isGitHubWritable()) {
+          if (Date.now() - ghSyncState.lastPullAt > 10000 && !ghSyncState.debounceTimer) {
+            pullFromGitHub({ silent: true, allowCreateIfMissing: false, notifyOnUpdate: true });
+          }
+        }
+      });
+
+      window.addEventListener("focus", function() {
+        if (isGitHubWritable() && Date.now() - ghSyncState.lastPullAt > 10000 && !ghSyncState.debounceTimer) {
+          pullFromGitHub({ silent: true, allowCreateIfMissing: false, notifyOnUpdate: true });
+        }
+      });
+
+      window.addEventListener("online", function() {
+        if (isGitHubWritable()) {
+          if (DB && DB._dirty) {
+            pushToGitHub(0);
+          } else {
+            pullFromGitHub({ silent: true, allowCreateIfMissing: false, notifyOnUpdate: true });
+          }
+        }
+      });
+
+      ghSyncState.pollTimer = setInterval(function() {
+        if (document.visibilityState === "visible" && isGitHubWritable() && !ghSyncState.inFlight && !ghSyncState.debounceTimer) {
+          pullFromGitHub({ silent: true, allowCreateIfMissing: false, notifyOnUpdate: true });
+        }
+      }, 45000);
     }
 
     var REAL_TODAY = getRealToday();
@@ -479,7 +1078,6 @@
 
     // --- MOTOR DE PLANIFICACIÓN DETERMINISTA (MULTIMES + LUNES SIN PESCADO) ---
     function elegirDiaPlanificado(opts) {
-      var dateStr = opts.dateStr;
       var dow = opts.dow;
       var gDay = opts.gDay;
       var comidas = opts.comidas;
@@ -497,7 +1095,6 @@
       var isLunes = (dow === 1);
       var gruposBase = ["pescado_blanco", "legumbre", "pescado_azul", "huevo", "ave_conejo", "marisco_molusco", "vegetal_cereal", "carne_roja"];
 
-      // 1. Filtrar grupos candidatos válidos
       var candidatos = [];
       for (var gb = 0; gb < gruposBase.length; gb++) {
         var cand = gruposBase[gb];
@@ -521,7 +1118,6 @@
           : ["pescado_blanco", "huevo", "legumbre", "pescado_azul"];
       }
 
-      // 2. Ordenar candidatos según prioridad nutricional atlántica
       candidatos.sort(function(a, b) {
         var countA = 0, countB = 0;
         for (var k = 0; k < gruposSemana.length; k++) {
@@ -534,7 +1130,6 @@
         return scoreB - scoreA;
       });
 
-      // 3. Seleccionar receta con ventana de 14 días (R01), sin nitratos (R21) y sin pescado en lunes
       var comidaElegida = null;
       for (var cIdx = 0; cIdx < candidatos.length; cIdx++) {
         var candGrp = candidatos[cIdx];
@@ -587,7 +1182,6 @@
         }
       }
 
-      // 4. Seleccionar merienda sin repetir en 7 días (y distinta a la anterior si estamos cambiando semana)
       var meriendaElegida = meriendas[0];
       if (meriendas.length > 0) {
         var meriendasValidas = [];
@@ -703,7 +1297,7 @@
     }
 
     function ensureMonthPlan(y, m, forceRegen) {
-      if (!DB) DB = { months: {}, guarderia: {}, revs: {} };
+      if (!DB) DB = { months: {}, guarderia: {}, revs: {}, updatedAt: 0 };
       if (!DB.months) DB.months = {};
       if (!DB.guarderia) DB.guarderia = {};
       if (!DB.revs) DB.revs = {};
@@ -725,7 +1319,11 @@
       var prevDays = DB.months[prevKey] || [];
 
       DB.months[key] = generarPlanMes(y, m, prevDays, DB.revs[key] || 0);
-      save();
+      if (forceRegen) {
+        save(true);
+      } else {
+        saveLocalOnly();
+      }
       return DB.months[key];
     }
 
@@ -753,7 +1351,7 @@
       return null;
     }
 
-    // --- SINCRONIZACIÓN FAMILIAR MEDIANTE ENLACE COMPACTO (#sync=...) ---
+    // --- SINCRONIZACIÓN MANUAL OPCIONAL POR ENLACE (#sync=...) ---
     function encodeBase64Url(str) {
       var bytes = encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function(m, p1) {
         return String.fromCharCode(parseInt(p1, 16));
@@ -821,7 +1419,7 @@
         var payload = JSON.parse(raw);
         if (!payload || !payload.m) return false;
 
-        if (!DB) DB = { months: {}, guarderia: {}, revs: {} };
+        if (!DB) DB = { months: {}, guarderia: {}, revs: {}, updatedAt: 0 };
         if (!DB.months) DB.months = {};
         if (!DB.guarderia) DB.guarderia = {};
         if (!DB.revs) DB.revs = {};
@@ -878,7 +1476,7 @@
           DB.months[keyM] = restoredPlan;
         }
 
-        save();
+        save(true);
         return true;
       } catch (err) {
         console.error("Error aplicando sincronización:", err);
@@ -908,12 +1506,12 @@
     function copiarEnlaceSync(syncUrl) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(syncUrl).then(function() {
-          showToast("✅ Enlace de sincronización copiado. Pégalo en WhatsApp para actualizar el otro móvil.");
+          showToast("✅ Enlace de sincronización copiado.");
         }).catch(function() {
-          prompt("Copia este enlace y envíalo por WhatsApp al otro móvil:", syncUrl);
+          prompt("Copia este enlace y envíalo al otro móvil:", syncUrl);
         });
       } else {
-        prompt("Copia este enlace y envíalo por WhatsApp al otro móvil:", syncUrl);
+        prompt("Copia este enlace y envíalo al otro móvil:", syncUrl);
       }
     }
 
@@ -925,13 +1523,14 @@
       if (hashIdx !== -1) token = token.substring(hashIdx + 6);
       if (applySyncToken(token)) {
         render();
-        showToast("✅ Calendario sincronizado correctamente con los cambios recibidos.");
+        showToast("✅ Calendario importado correctamente.");
       } else {
         alert("El enlace o código no es válido. Asegúrate de copiarlo completo.");
       }
     }
 
     async function init() {
+      loadGitHubConfig();
       await cargarRecetas();
       var descEl = document.getElementById("header-desc");
       if (descEl) {
@@ -953,15 +1552,16 @@
       } catch(e) {}
 
       if (!DB || !DB.months) {
-        DB = { months: {}, guarderia: {}, revs: {} };
+        DB = { months: {}, guarderia: {}, revs: {}, updatedAt: 0 };
       }
       if (!DB.guarderia) DB.guarderia = {};
       if (!DB.revs) DB.revs = {};
+      if (typeof DB.updatedAt !== "number") DB.updatedAt = 0;
       if (!DB.guarderia["2026-11"]) {
         DB.guarderia["2026-11"] = JSON.parse(JSON.stringify(GUARDERIA_NOV));
       }
 
-      // Detectar si se abrió mediante un enlace de sincronización familiar (#sync=...)
+      // Detectar si se abrió mediante un enlace manual (#sync=...)
       var syncedFromLink = false;
       if (location.hash && location.hash.indexOf("#sync=") === 0) {
         var token = location.hash.substring(6);
@@ -978,13 +1578,30 @@
       ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, false);
 
       render();
+      updateSyncPill();
+      iniciarAutoSyncListeners();
+
       if (syncedFromLink) {
         showToast("✅ Calendario sincronizado con el enlace familiar.");
+      } else {
+        // Descargar automáticamente la última versión desde GitHub (o crear plan-familiar.json si es la primera vez)
+        pullFromGitHub({ silent: false, allowCreateIfMissing: true, notifyOnUpdate: true });
       }
     }
 
-    function save() {
+    function saveLocalOnly() {
       try { localStorage.setItem(KEY_PLAN, JSON.stringify(DB)); } catch(e){}
+    }
+
+    function save(pushToCloud) {
+      if (pushToCloud !== false) {
+        DB.updatedAt = Date.now();
+        DB._dirty = true;
+      }
+      saveLocalOnly();
+      if (pushToCloud !== false && isGitHubWritable()) {
+        scheduleGitHubPush();
+      }
     }
 
     function switchMonth(delta) {
@@ -1066,7 +1683,7 @@
         '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding-top:8px; border-top:1px solid var(--border);">' +
           '<div style="font-size:10px; color:var(--text-muted);">' + ALL_RECIPES.length + ' recetas · Lunes sin pescado</div>' +
           '<div style="display:flex; gap:4px;">' +
-            '<button onclick="compartirSincronizacion()" class="btn btn-outline" style="padding:5px 8px; font-size:10px; color:#0369a1; border-color:#bae6fd; background:#f0f9ff;">📲 Sincronizar</button>' +
+            '<button onclick="sincronizarAhoraGitHub()" class="btn btn-outline" style="padding:5px 8px; font-size:10px; color:#0369a1; border-color:#bae6fd; background:#f0f9ff;">☁️ Sincronizar</button>' +
             '<button onclick="regenerarMes()" class="btn btn-outline" style="padding:5px 8px; font-size:10px;">↻ Reordenar</button>' +
           '</div>' +
         '</div>' +
@@ -1256,7 +1873,7 @@
         if (meriendas[k].id === d.meriendaId) { currentIdx = k; break; }
       }
       d.meriendaId = meriendas[(currentIdx + 1) % meriendas.length].id;
-      save();
+      save(true);
       render();
     }
 
@@ -1309,21 +1926,18 @@
         if (candidatas[m].id === d.comidaId) { currentIdx = m; break; }
       }
       d.comidaId = candidatas[(currentIdx + 1) % candidatas.length].id;
-      save();
+      save(true);
       render();
     }
 
-    // Cambia comidas principales Y meriendas de los días que restan de la semana actual (selectedDate -> domingo),
-    // cruzando limpiamente cambios de mes y respetando todas las reglas nutricionales y de lunes sin pescado.
     function cambiarSemanaRestante() {
       var pools = obtenerPoolsRecetas();
       if (pools.comidas.length === 0) return;
 
       var pStart = parseDateStr(selectedDate);
-      var isoDow = (pStart.dow + 6) % 7; // Lunes=0 .. Domingo=6
+      var isoDow = (pStart.dow + 6) % 7;
       var diasHastaDomingo = 7 - isoDow;
 
-      // Recopilar todos los días restantes de esa semana que estén dentro del rango activo
       var targetDates = [];
       for (var offset = 0; offset < diasHastaDomingo; offset++) {
         var dt = new Date(pStart.y, pStart.m, pStart.d + offset);
@@ -1332,7 +1946,6 @@
       }
       if (targetDates.length === 0) return;
 
-      // Construir historial real de los 14 días previos al día de inicio
       var historial = [];
       for (var back = 14; back >= 1; back--) {
         var prevDt = new Date(pStart.y, pStart.m, pStart.d - back);
@@ -1348,7 +1961,6 @@
         if (rH) ultimoGrupo = rH.grupo;
       }
 
-      // Comprobar el grupo del lunes siguiente para no chocar el domingo con el lunes siguiente
       var lastDt = targetDates[targetDates.length - 1];
       var nextAfterSunday = new Date(lastDt.getFullYear(), lastDt.getMonth(), lastDt.getDate() + 1);
       var nextEntry = getExistingDayEntry(nextAfterSunday);
@@ -1400,7 +2012,7 @@
         generados.push(entry);
       }
 
-      save();
+      save(true);
       render();
       var n = targetDates.length;
       showToast("🗓️ Cambiados comidas y meriendas de " + n + (n === 1 ? " día restante" : " días restantes") + " de esta semana.");
@@ -1414,7 +2026,7 @@
           if (plan[i].gDay) plan[i].gDay.ok = true;
         }
       }
-      save();
+      save(true);
       render();
     }
 
@@ -1614,9 +2226,9 @@
       if (isViewingCurrentMonth()) {
         ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, true);
       }
-      save();
+      save(true);
       render();
-      alert("¡Menú escolar de " + MESES_ES[viewMonth] + " procesado! Usa '📲 Sincronizar' para enviárselo al resto de la familia.");
+      showToast("✅ Menú de " + MESES_ES[viewMonth] + " procesado y guardado" + (isGitHubWritable() ? " en GitHub." : "."));
     }
 
     function clasificarComida(txt) {
@@ -1747,7 +2359,7 @@
           '<h2 style="font-size:15px; font-weight:800;">📖 Catálogo (recetas.json)</h2>' +
           '<span style="font-size:11px; font-weight:700; color:var(--primary);">' + filtered.length + ' de ' + ALL_RECIPES.length + ' recetas</span>' +
         '</div>' +
-        '<input type="text" id="search-input" class="input-field" placeholder="Buscar ingrediente o plato (ej. merluza, garbanzo)..." value="' + filterState.q + '" oninput="onFilterSearch(this.value)" style="margin-bottom:8px;">' +
+        '<input type="text" id="search-input" class="input-field" placeholder="Buscar ingrediente o plato (ej. merluza, garbanzo)..." value="' + escapeHtmlAttr(filterState.q) + '" oninput="onFilterSearch(this.value)" style="margin-bottom:8px;">' +
         '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' +
           '<select class="input-field" onchange="onFilterTipo(this.value)">' +
             '<option value="todos"' + (filterState.tipo === "todos" ? " selected" : "") + '>Todas las recetas</option>' +
@@ -1883,11 +2495,55 @@
     }
 
     function renderAjustes(el) {
+      var cfg = GH_CFG || detectDefaultGitHubConfig();
+      var hasToken = !!(cfg && cfg.token);
+
       el.innerHTML = '<div class="card">' +
-        '<h2 style="font-size:15px; font-weight:800; margin-bottom:6px;">👨‍👩‍👦 Sincronización Familiar</h2>' +
-        '<p style="font-size:11px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">El calendario base ya es <strong>idéntico en todos los móviles</strong>. Si cambias algún plato, una semana o subes el menú de la guardería, envía el enlace para actualizar los demás teléfonos.</p>' +
-        '<button onclick="compartirSincronizacion()" class="btn btn-primary" style="width:100%;">📲 Compartir enlace de sincronización</button>' +
-        '<button onclick="importarCodigoSyncManual()" class="btn btn-outline" style="margin-top:8px; width:100%;">📥 Pegar enlace/código recibido</button>' +
+        '<h2 style="font-size:15px; font-weight:800; margin-bottom:6px;">☁️ Sincronización Automática con GitHub</h2>' +
+        '<p style="font-size:11px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">Guarda y descarga automáticamente el calendario familiar en <strong>' + escapeHtmlAttr(cfg.path) + '</strong> dentro de tu repositorio. Introduce estos datos <strong>una sola vez</strong> en cada móvil.</p>' +
+        '<div id="gh-ajustes-status">' + buildGitHubStatusBannerHtml() + '</div>' +
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">' +
+          '<div>' +
+            '<label style="font-size:10px; font-weight:700; color:var(--text-muted); display:block; margin-bottom:2px;">Usuario GitHub</label>' +
+            '<input id="gh-owner" type="text" class="input-field" placeholder="tu-usuario" value="' + escapeHtmlAttr(cfg.owner) + '">' +
+          '</div>' +
+          '<div>' +
+            '<label style="font-size:10px; font-weight:700; color:var(--text-muted); display:block; margin-bottom:2px;">Repositorio</label>' +
+            '<input id="gh-repo" type="text" class="input-field" placeholder="Calendario-Nutricioso" value="' + escapeHtmlAttr(cfg.repo) + '">' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">' +
+          '<div>' +
+            '<label style="font-size:10px; font-weight:700; color:var(--text-muted); display:block; margin-bottom:2px;">Rama</label>' +
+            '<input id="gh-branch" type="text" class="input-field" placeholder="main" value="' + escapeHtmlAttr(cfg.branch) + '">' +
+          '</div>' +
+          '<div>' +
+            '<label style="font-size:10px; font-weight:700; color:var(--text-muted); display:block; margin-bottom:2px;">Archivo de datos</label>' +
+            '<input id="gh-path" type="text" class="input-field" placeholder="plan-familiar.json" value="' + escapeHtmlAttr(cfg.path) + '">' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-bottom:10px;">' +
+          '<label style="font-size:10px; font-weight:700; color:var(--text-muted); display:block; margin-bottom:2px;">Token personal de GitHub (Fine-grained PAT)</label>' +
+          '<div style="display:flex; gap:5px;">' +
+            '<input id="gh-token" type="password" class="input-field" placeholder="github_pat_..." value="' + escapeHtmlAttr(cfg.token) + '" autocomplete="off">' +
+            '<button onclick="toggleTokenVisibility()" class="btn btn-outline" style="padding:0 10px;" title="Mostrar/ocultar">👁️</button>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' +
+          '<button onclick="guardarConfigGitHub()" class="btn btn-primary" style="font-size:11px;">💾 Guardar y conectar</button>' +
+          '<button onclick="sincronizarAhoraGitHub()" class="btn btn-outline" style="font-size:11px;"' + (hasToken ? '' : ' disabled') + '>🔄 Sincronizar ahora</button>' +
+        '</div>' +
+        (hasToken ? '<button onclick="borrarTokenGitHub()" class="btn btn-danger" style="margin-top:8px; width:100%; font-size:11px;">Desconectar GitHub en este móvil</button>' : '') +
+        '<details style="margin-top:10px; font-size:11px; color:var(--text-muted); line-height:1.5; background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:8px 10px;">' +
+          '<summary style="font-weight:700; color:var(--text); cursor:pointer;">❓ Cómo crear el token en GitHub (2 min)</summary>' +
+          '<ol style="padding-left:16px; margin-top:6px;">' +
+            '<li>Abre GitHub → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong>.</li>' +
+            '<li>Pulsa <strong>Generate new token</strong> y dale un nombre (ej. <em>NutriFami</em>).</li>' +
+            '<li>En <strong>Repository access</strong> elige <strong>Only select repositories</strong> y marca <em>Calendario-Nutricioso</em>.</li>' +
+            '<li>En <strong>Permissions → Repository permissions</strong> pon <strong>Contents: Read and write</strong>.</li>' +
+            '<li>Genera el token, cópialo y pégalo arriba en cada móvil de la familia.</li>' +
+          '</ol>' +
+        '</details>' +
       '</div>' +
       '<div class="card">' +
         '<h2 style="font-size:15px; font-weight:800; margin-bottom:8px;">⚙️ Ajustes Familiares</h2>' +
@@ -1901,21 +2557,33 @@
           '<strong>Fuente de recetas:</strong> Archivo externo recetas.json (' + ALL_RECIPES.length + ' recetas cargadas)<br>' +
           '<strong>Sal:</strong> 0 g añadida en olla familiar (R24).' +
         '</div>' +
-        '<button onclick="recargarDesdeGitHub()" class="btn btn-outline" style="margin-top:14px; width:100%;">🔄 Forzar sincronización de recetas.json</button>' +
+        '<button onclick="recargarDesdeGitHub()" class="btn btn-outline" style="margin-top:12px; width:100%;">🔄 Forzar recarga de recetas.json</button>' +
         '<button onclick="resetApp()" class="btn btn-danger" style="margin-top:8px; width:100%;">Restablecer calendario base</button>' +
+      '</div>' +
+      '<div class="card">' +
+        '<h2 style="font-size:14px; font-weight:800; margin-bottom:6px;">📲 Copia manual por enlace (alternativa)</h2>' +
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' +
+          '<button onclick="compartirSincronizacion()" class="btn btn-outline" style="font-size:11px;">Compartir enlace</button>' +
+          '<button onclick="importarCodigoSyncManual()" class="btn btn-outline" style="font-size:11px;">Importar enlace</button>' +
+        '</div>' +
       '</div>';
     }
 
     async function recargarDesdeGitHub() {
       try { localStorage.removeItem(KEY_RECIPES); } catch(e){}
       await init();
-      alert("Recetas sincronizadas correctamente. Total: " + ALL_RECIPES.length);
+      showToast("✅ Recetas recargadas (" + ALL_RECIPES.length + " recetas).");
     }
 
     function resetApp() {
-      try { localStorage.removeItem(KEY_PLAN); } catch(e) {}
-      DB = null;
-      init();
+      if (!confirm("¿Restablecer el calendario al plan base? Si tienes GitHub conectado, también se actualizará en el resto de móviles.")) return;
+      DB = { months: {}, guarderia: {}, revs: {}, updatedAt: Date.now(), _dirty: true };
+      DB.guarderia["2026-11"] = JSON.parse(JSON.stringify(GUARDERIA_NOV));
+      ensureMonthPlan(REAL_YEAR, REAL_MONTH, false);
+      ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, false);
+      save(true);
+      render();
+      showToast("Calendario restablecido al plan base.");
     }
 
     function regenerarMes() {
@@ -1924,7 +2592,7 @@
         ensureMonthPlan(NEXT_MONTH_INFO.y, NEXT_MONTH_INFO.m, true);
       }
       render();
-      showToast("↻ Mes de " + MESES_ES[viewMonth] + " reordenado. Pulsa '📲 Sincronizar' para enviarlo al otro móvil.");
+      showToast("↻ Mes de " + MESES_ES[viewMonth] + " reordenado" + (isGitHubWritable() ? " y guardando en GitHub..." : "."));
     }
 
     function closeModal() {
